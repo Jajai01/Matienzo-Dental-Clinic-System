@@ -1,5 +1,6 @@
 import Counter from '../models/counter.js';
 import User from '../models/user.js';
+import MedicalRecord from '../models/medicalRecord.js';
 import sendWelcomeEmail from '../utils/sendWelcomeEmail.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -42,31 +43,51 @@ const sendBrevoEmail = async ({ to, subject, html }) => {
   return data;
 };
 
+// ==========================================
+// 📝 REGISTER USER
+// ==========================================
 export const registerUser = async (req, res) => {
   try {
     // 1. Extract ALL fields sent by the frontend registration form
-    const { 
-      firstName, 
-      middleName, 
-      lastName, 
-      email, 
-      password, 
-      contactNumber, 
-      phone,         // Fallback in case frontend sends 'phone'
-      birthdate, 
-      gender, 
-      sex,           // Fallback in case frontend sends 'sex'
-      address, 
-      age, 
-      role 
+    const {
+      firstName,
+      middleName,
+      lastName,
+      email,
+      password,
+      contactNumber,
+      phone, // Fallback in case frontend sends 'phone'
+      birthdate,
+      gender,
+      sex, // Fallback in case frontend sends 'sex'
+      address,
+      age,
+      weight,
+      patientStatus,
+      medicalConditions,
+      allergies,
+      medications,
+      emergencyName,
+      emergencyRelationship,
+      emergencyContact,
+      role
     } = req.body;
 
+    if (!email || !password || !firstName || !lastName) {
+      return res.status(400).json({
+        success: false,
+        message: 'First name, last name, email, and password are required.'
+      });
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+
     // 2. Check if user already exists
-    const existingUser = await User.findOne({ email: email?.toLowerCase().trim() });
+    const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'An account with this email already exists.' 
+      return res.status(400).json({
+        success: false,
+        message: 'An account with this email already exists.'
       });
     }
 
@@ -76,19 +97,29 @@ export const registerUser = async (req, res) => {
 
     // 4. Generate unique patientId
     const patientId = `PAT-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const fullName = [firstName, middleName, lastName].filter(Boolean).join(' ').trim();
 
-    // 5. Pass all required schema fields into new User()
+    // 5. Pass all schema fields into new User()
     const newUser = new User({
-      firstName,
-      middleName: middleName || 'N/A', // Prevents crash if middle name is left blank
-      lastName,
-      email: email.toLowerCase().trim(),
+      firstName: firstName.trim(),
+      middleName: middleName ? middleName.trim() : 'N/A',
+      lastName: lastName.trim(),
+      fullName,
+      email: normalizedEmail,
       password: hashedPassword,
-      contactNumber: contactNumber || phone,
+      contactNumber: contactNumber || phone || '',
       birthdate,
       gender: gender || sex,
       address: address || '',
       age: age || null,
+      weight: weight !== '' && weight !== undefined ? Number(weight) : null,
+      patientStatus: patientStatus || 'new',
+      medicalConditions: Array.isArray(medicalConditions) ? medicalConditions : [],
+      allergies: allergies || '',
+      medications: medications || '',
+      emergencyName: emergencyName || '',
+      emergencyRelationship: emergencyRelationship || '',
+      emergencyContact: emergencyContact || '',
       role: role || 'patient',
       patientId
     });
@@ -99,33 +130,39 @@ export const registerUser = async (req, res) => {
     try {
       await MedicalRecord.create({
         patientId: savedUser.patientId || savedUser._id,
-        patientName: `${savedUser.firstName} ${savedUser.lastName}`,
+        patientName: `${savedUser.firstName} ${savedUser.lastName}`.trim(),
+        medicalConditions: Array.isArray(medicalConditions) ? medicalConditions : [],
+        allergies: allergies || '',
+        medications: medications || '',
         history: [],
         prescriptions: [],
         photos: []
       });
     } catch (medErr) {
-      console.error("Warning: Failed to auto-create medical record:", medErr.message);
+      console.error('Warning: Failed to auto-create medical record:', medErr.message);
     }
 
     return res.status(201).json({
       success: true,
       message: 'Account registered successfully!',
+      patientId: savedUser.patientId, // Top-level compatibility for RegisterPage.jsx
       user: {
         id: savedUser._id,
         firstName: savedUser.firstName,
+        middleName: savedUser.middleName,
         lastName: savedUser.lastName,
+        fullName: `${savedUser.firstName} ${savedUser.lastName}`.trim(),
         email: savedUser.email,
         patientId: savedUser.patientId,
+        patientStatus: savedUser.patientStatus,
         role: savedUser.role
       }
     });
-
   } catch (error) {
-    console.error("🚨 Registration Error:", error);
-    return res.status(500).json({ 
-      success: false, 
-      message: error.message || 'Server error during registration.' 
+    console.error('🚨 Registration Error:', error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || 'Server error during registration.'
     });
   }
 };
@@ -169,7 +206,7 @@ export const loginUser = async (req, res) => {
     }
 
     // 3. If not admin, check for a regular Patient account in the database
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email: email.toLowerCase().trim() });
     if (!user) {
       console.log(`Login failure: Account matching ${email} does not exist.`);
       return res.status(401).json({ message: 'Invalid email or password.' });
@@ -210,7 +247,7 @@ export const loginUser = async (req, res) => {
       }
     });
   } catch (error) {
-    console.log("Login Error:", error);
+    console.log('Login Error:', error);
     return res.status(500).json({ message: 'Server error during login.' });
   }
 };
@@ -225,13 +262,13 @@ export const getPatientProfile = async (req, res) => {
     const user = await User.findOne({ patientId }).select('-password');
 
     if (!user) {
-      return res.status(404).json({ message: "User not found" });
+      return res.status(404).json({ message: 'User not found' });
     }
 
     res.status(200).json({ success: true, user });
   } catch (error) {
-    console.log("Profile fetch error:", error);
-    res.status(500).json({ message: "Server error" });
+    console.log('Profile fetch error:', error);
+    res.status(500).json({ message: 'Server error' });
   }
 };
 
@@ -241,9 +278,9 @@ export const logoutUser = async (req, res) => {
     if (userId) {
       await User.findByIdAndUpdate(userId, { isOnline: false });
     }
-    res.status(200).json({ success: true, message: "Logged out" });
+    res.status(200).json({ success: true, message: 'Logged out' });
   } catch (error) {
-    res.status(500).json({ message: "Server error" });
+    res.status(500).json({ message: 'Server error' });
   }
 };
 
@@ -270,7 +307,7 @@ export const forgotPassword = async (req, res) => {
       // Return 200 even if user not found to prevent email enumeration
       return res.status(200).json({
         success: true,
-        message: "If an account with that email exists, a reset link has been sent."
+        message: 'If an account with that email exists, a reset link has been sent.'
       });
     }
 
@@ -289,7 +326,7 @@ export const forgotPassword = async (req, res) => {
     // Respond immediately so the frontend never times out
     res.status(200).json({
       success: true,
-      message: "If an account with that email exists, a reset link has been sent."
+      message: 'If an account with that email exists, a reset link has been sent.'
     });
 
     // Dispatch password reset email in the background via Brevo
@@ -310,13 +347,13 @@ export const forgotPassword = async (req, res) => {
         });
         console.log(`✅ Password reset email dispatched via Brevo to ${user.email}`);
       } catch (emailErr) {
-        console.error("🚨 Brevo forgot-password email failed:", emailErr.message);
+        console.error('🚨 Brevo forgot-password email failed:', emailErr.message);
       }
     });
   } catch (error) {
-    console.error("Forgot password error:", error);
+    console.error('Forgot password error:', error);
     if (!res.headersSent) {
-      res.status(500).json({ message: "Email could not be sent. Please try again later." });
+      res.status(500).json({ message: 'Email could not be sent. Please try again later.' });
     }
   }
 };
@@ -332,7 +369,7 @@ export const resetPassword = async (req, res) => {
     });
 
     if (!user) {
-      return res.status(400).json({ message: "Invalid or expired password reset token." });
+      return res.status(400).json({ message: 'Invalid or expired password reset token.' });
     }
 
     user.password = req.body.password;
@@ -343,9 +380,9 @@ export const resetPassword = async (req, res) => {
 
     await user.save();
 
-    res.status(200).json({ success: true, message: "Password updated successfully! Redirecting to login..." });
+    res.status(200).json({ success: true, message: 'Password updated successfully! Redirecting to login...' });
   } catch (error) {
-    console.error("Reset password error:", error);
-    res.status(500).json({ message: "Server error updating password." });
+    console.error('Reset password error:', error);
+    res.status(500).json({ message: 'Server error updating password.' });
   }
 };

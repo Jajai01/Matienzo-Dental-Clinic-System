@@ -173,7 +173,7 @@ const AdminReceipts = ({ admin, setAdmin }) => {
                     <p className="text-[10px] font-bold text-slate-500 mt-2">Matienzo Compound, Sitio 1 Brgy San Juan, Santa Cruz, Laguna</p>
                     <p className="text-[9px] text-slate-400">(In Front of Emilio Jacinto Shrine)</p>
                     <p className="text-[10px] text-slate-500 mt-2">Tel: 0927 926 2535</p>
-                    <div className="w-16 h-[1px] bg-slate-200 mx-auto mt-4"></div>
+                    <div className="w-16 h-px bg-slate-200 mx-auto mt-4"></div>
                   </div>
 
                   <div className="space-y-3">
