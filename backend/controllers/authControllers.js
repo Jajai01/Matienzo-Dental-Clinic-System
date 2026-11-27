@@ -43,6 +43,17 @@ const sendBrevoEmail = async ({ to, subject, html }) => {
   return data;
 };
 
+// Helper: Generate sequential 4-digit ID (0001, 0002, ...)
+const getNextPatientId = async () => {
+  const counterDoc = await Counter.findOneAndUpdate(
+    { _id: 'patientId' },
+    { $inc: { seq: 1 } },
+    { new: true, upsert: true, setDefaultsOnInsert: true }
+  );
+  const nextNumber = counterDoc?.seq || 1;
+  return String(nextNumber).padStart(4, '0');
+};
+
 // ==========================================
 // 📝 REGISTER USER
 // ==========================================
@@ -95,8 +106,8 @@ export const registerUser = async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    // 4. Generate unique patientId
-    const patientId = `PAT-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    // 4. Generate sequential 4-digit patientId (e.g., 0001)
+    const patientId = await getNextPatientId();
     const fullName = [firstName, middleName, lastName].filter(Boolean).join(' ').trim();
 
     // 5. Pass all schema fields into new User()
@@ -145,7 +156,7 @@ export const registerUser = async (req, res) => {
     return res.status(201).json({
       success: true,
       message: 'Account registered successfully!',
-      patientId: savedUser.patientId, // Top-level compatibility for RegisterPage.jsx
+      patientId: savedUser.patientId,
       user: {
         id: savedUser._id,
         firstName: savedUser.firstName,
