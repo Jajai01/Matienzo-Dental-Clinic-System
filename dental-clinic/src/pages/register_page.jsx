@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
 import logo_no_bg from '../assets/logo_no_bg.png';
@@ -23,20 +23,42 @@ const RegisterPage = () => {
   const [emergencyName, setEmergencyName] = useState('');
   const [emergencyRelationship, setEmergencyRelationship] = useState('');
   const [emergencyContact, setEmergencyContact] = useState('');
+  const [agreedToPrivacy, setAgreedToPrivacy] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Prevents accidental double-click/click-through right when transitioning to Step 3
+  const step3EnteredAtRef = useRef(0);
+
   const handleMedicalConditionChange = (condition, isChecked) => {
     if (isChecked) {
-      setMedicalConditions((prev) => (prev.includes(condition) ? prev : [...prev, condition]));
+      setMedicalConditions((prev) =>
+        prev.includes(condition) ? prev : [...prev, condition]
+      );
     } else {
       setMedicalConditions((prev) => prev.filter((item) => item !== condition));
     }
   };
 
+  const handleFormKeyDown = (e) => {
+    if (e.key === 'Enter' && currentStep < 3) {
+      e.preventDefault();
+    }
+  };
+
   const HandleSubmitForm = async (e) => {
     e.preventDefault();
+
+    // Block any submission unless explicitly on Step 3 and past transition cooldown
+    if (currentStep !== 3 || isSubmitting) return;
+    if (Date.now() - step3EnteredAtRef.current < 600) return;
+
+    if (!agreedToPrivacy) {
+      setErrorMessage('Please confirm the clinical data privacy agreement before completing registration.');
+      return;
+    }
+
     setErrorMessage('');
     setSuccessMessage('');
     setIsSubmitting(true);
@@ -81,12 +103,38 @@ const RegisterPage = () => {
     }
   };
 
-  const nextStep = () => {
-    if (currentStep < 3) setCurrentStep((prev) => prev + 1);
+  const nextStep = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    setErrorMessage('');
+
+    if (currentStep === 1) {
+      if (!email.trim() || !password || !firstName.trim() || !lastName.trim() || !birthdate) {
+        setErrorMessage('Please fill out Email, Password, First Name, Last Name, and Birthdate first.');
+        return;
+      }
+    }
+
+    if (currentStep < 3) {
+      const targetStep = currentStep + 1;
+      if (targetStep === 3) {
+        step3EnteredAtRef.current = Date.now();
+      }
+      setCurrentStep(targetStep);
+    }
   };
 
-  const prevStep = () => {
-    if (currentStep > 1) setCurrentStep((prev) => prev - 1);
+  const prevStep = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    setErrorMessage('');
+    if (currentStep > 1) {
+      setCurrentStep((prev) => prev - 1);
+    }
   };
 
   return (
@@ -204,7 +252,11 @@ const RegisterPage = () => {
         </div>
 
         {/* Form Fields Container */}
-        <form onSubmit={HandleSubmitForm} className="w-full space-y-6">
+        <form
+          onSubmit={HandleSubmitForm}
+          onKeyDown={handleFormKeyDown}
+          className="w-full space-y-6"
+        >
           {/* ==============================================================
               STEP 1: Account Credentials & Demographics
               ============================================================== */}
@@ -222,6 +274,7 @@ const RegisterPage = () => {
                   <input
                     type="email"
                     required
+                    autoComplete="email"
                     placeholder="name@example.com"
                     className="w-full border border-slate-300 rounded-xl px-4 py-2.5 text-sm bg-slate-50/50 focus:outline-none focus:border-[#D4AF37]"
                     value={email}
@@ -235,6 +288,7 @@ const RegisterPage = () => {
                   <input
                     type="password"
                     required
+                    autoComplete="new-password"
                     placeholder="••••••••"
                     className="w-full border border-slate-300 rounded-xl px-4 py-2.5 text-sm bg-slate-50/50 focus:outline-none focus:border-[#D4AF37]"
                     value={password}
@@ -251,6 +305,7 @@ const RegisterPage = () => {
                   <input
                     type="text"
                     required
+                    autoComplete="given-name"
                     placeholder="John"
                     className="w-full border border-slate-300 rounded-xl px-4 py-2.5 text-sm bg-slate-50/50 focus:outline-none focus:border-[#D4AF37]"
                     value={firstName}
@@ -263,6 +318,7 @@ const RegisterPage = () => {
                   </label>
                   <input
                     type="text"
+                    autoComplete="additional-name"
                     placeholder="Santos"
                     className="w-full border border-slate-300 rounded-xl px-4 py-2.5 text-sm bg-slate-50/50 focus:outline-none focus:border-[#D4AF37]"
                     value={middleName}
@@ -276,6 +332,7 @@ const RegisterPage = () => {
                   <input
                     type="text"
                     required
+                    autoComplete="family-name"
                     placeholder="Dela Cruz"
                     className="w-full border border-slate-300 rounded-xl px-4 py-2.5 text-sm bg-slate-50/50 focus:outline-none focus:border-[#D4AF37]"
                     value={lastName}
@@ -292,6 +349,7 @@ const RegisterPage = () => {
                   <input
                     type="date"
                     required
+                    autoComplete="bday"
                     className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm bg-slate-50/50 focus:outline-none focus:border-[#D4AF37] text-slate-600"
                     value={birthdate}
                     onChange={(e) => setBirthdate(e.target.value)}
@@ -332,6 +390,7 @@ const RegisterPage = () => {
                   </label>
                   <input
                     type="tel"
+                    autoComplete="tel"
                     placeholder="0917XXXXXXX"
                     className="w-full border border-slate-300 rounded-xl px-4 py-2.5 text-sm bg-slate-50/50 focus:outline-none focus:border-[#D4AF37]"
                     value={contactNumber}
@@ -346,6 +405,7 @@ const RegisterPage = () => {
                 </label>
                 <input
                   type="text"
+                  autoComplete="street-address"
                   placeholder="House No., Street, Barangay, City, Province"
                   className="w-full border border-slate-300 rounded-xl px-4 py-2.5 text-sm bg-slate-50/50 focus:outline-none focus:border-[#D4AF37]"
                   value={address}
@@ -503,7 +563,7 @@ const RegisterPage = () => {
           {currentStep === 3 && (
             <div className="space-y-5">
               <h3 className="text-xs font-bold text-[#D4AF37] tracking-widest uppercase border-b border-slate-100 pb-2">
-                Step 3: Emergency Contact Details
+                Step 3: Emergency Contact Info
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -533,7 +593,7 @@ const RegisterPage = () => {
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-800 block">
-                    Emergency Contact Number
+                    Emergency Mobile No.
                   </label>
                   <input
                     type="tel"
@@ -544,6 +604,20 @@ const RegisterPage = () => {
                   />
                 </div>
               </div>
+
+              <label className="flex items-start gap-2.5 text-xs text-slate-600 font-medium cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={agreedToPrivacy}
+                  onChange={(e) => setAgreedToPrivacy(e.target.checked)}
+                  className="w-4 h-4 mt-0.5 accent-[#1A1510] rounded shrink-0"
+                />
+                <span>
+                  I certify that the information provided is accurate to the best of my
+                  knowledge and understand it will be handled under strict clinical data
+                  privacy laws.
+                </span>
+              </label>
             </div>
           )}
 
@@ -555,22 +629,23 @@ const RegisterPage = () => {
                 onClick={prevStep}
                 className="px-5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
               >
-                ← Previous
+                ← Back
               </button>
             ) : (
               <div className="text-xs text-slate-400">
-                Already have an account?{' '}
+                Already have a patient profile account?{' '}
                 <Link
                   to="/login"
                   className="font-bold text-[#D4AF37] hover:underline"
                 >
-                  Sign In
+                  Login here
                 </Link>
               </div>
             )}
 
             {currentStep < 3 ? (
               <button
+                key="next-step-btn"
                 type="button"
                 onClick={nextStep}
                 className="px-6 py-2.5 rounded-xl bg-[#1A1510] text-white text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer"
@@ -579,6 +654,7 @@ const RegisterPage = () => {
               </button>
             ) : (
               <button
+                key="complete-registration-btn"
                 type="submit"
                 disabled={isSubmitting}
                 className="px-6 py-2.5 rounded-xl bg-[#D4AF37] text-[#1A1510] text-xs font-black hover:opacity-90 transition-opacity disabled:opacity-50 cursor-pointer"
