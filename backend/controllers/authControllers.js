@@ -46,7 +46,7 @@ const sendBrevoEmail = async ({ to, subject, html }) => {
 // Helper: Generate sequential 4-digit ID (0001, 0002, ...)
 const getNextPatientId = async () => {
   const counterDoc = await Counter.findOneAndUpdate(
-    { _id: 'patientId' },
+    { id: 'patientId' },
     { $inc: { seq: 1 } },
     { new: true, upsert: true, setDefaultsOnInsert: true }
   );
