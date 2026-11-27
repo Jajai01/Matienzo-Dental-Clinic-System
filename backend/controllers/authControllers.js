@@ -1,6 +1,6 @@
 import Counter from '../models/counter.js';
 import User from '../models/user.js';
-import MedicalRecord from '../models/medicalRecord.js';
+import MedicalRecord from '../models/MedicalData.js';
 import sendWelcomeEmail from '../utils/sendWelcomeEmail.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
