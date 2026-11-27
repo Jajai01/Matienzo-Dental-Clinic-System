@@ -1,7 +1,7 @@
 import User from '../models/user.js'; 
 import bcrypt from 'bcrypt';
 import Appointment from '../models/appointments.js';
-import { MedicalRecord } from '../models/MedicalData.js';
+import  MedicalRecord  from '../models/MedicalData.js';
 
 // 🔑 Helper function to look up a user by either MongoDB _id or custom patientId
 const findUserQuery = (id) => {

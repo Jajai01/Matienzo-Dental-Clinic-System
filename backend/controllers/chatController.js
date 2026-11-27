@@ -1,6 +1,6 @@
 import { Chat } from '../models/Chat.js'; 
 import User from '../models/user.js';
-import { MedicalRecord } from '../models/MedicalData.js';
+import  MedicalRecord  from '../models/MedicalData.js';
 import mongoose from 'mongoose';
 
 // ==========================================

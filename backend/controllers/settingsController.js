@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import Appointment from '../models/appointments.js';
-import { MedicalRecord } from '../models/MedicalData.js';
+import  MedicalRecord  from '../models/MedicalData.js';
 import User from '../models/user.js';
 import mongoose from 'mongoose';
 import ClinicSettings from '../models/clinicSettings.js';

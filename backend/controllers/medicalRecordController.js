@@ -1,4 +1,4 @@
-import { MedicalRecord } from '../models/MedicalData.js';
+import MedicalRecord  from '../models/MedicalData.js';
 import { Chat } from '../models/Chat.js';
 import mongoose from 'mongoose';
 import User from '../models/user.js';
