@@ -24,4 +24,6 @@ const medicalSchema = new mongoose.Schema({
   }]
 });
 
-export const MedicalRecord = mongoose.model('MedicalRecord', medicalSchema);
+const MedicalRecord = mongoose.model('MedicalRecord', medicalSchema);
+
+export default MedicalRecord;
