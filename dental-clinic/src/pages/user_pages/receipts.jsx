@@ -79,7 +79,7 @@ const Receipts = ({ user, setUser }) => {
               Billing & Receipts
             </h1>
             <p className="text-sm text-slate-500 mt-1 font-medium">
-              View your transaction history, applied discounts, and official payment records for Cash and GCash.
+              View your transaction history, applied discounts, and official payment records for Cash, Gcash or Bank Transfer.
             </p>
           </div>
 

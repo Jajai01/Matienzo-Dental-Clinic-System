@@ -176,8 +176,6 @@ const AccountPreference = ({ user, setUser }) => {
       doc.setFont("helvetica", "normal");
       doc.text(`Name: ${user?.firstName || 'N/A'} ${user?.lastName || ''}`, 20, yPos);
       doc.text(`Email: ${user?.email || 'N/A'}`, 110, yPos);
-      yPos += 6;
-      doc.text(`System ID: ${userId}`, 20, yPos);
 
       // --- CLINICAL DIAGNOSIS & HISTORY ---
       yPos += 20;
