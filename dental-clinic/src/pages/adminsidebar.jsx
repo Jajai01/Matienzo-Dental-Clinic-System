@@ -9,7 +9,7 @@ const AdminSidebar = ({ admin, setAdmin }) => {
   // State for badges
   const [pendingCount, setPendingCount] = useState(0);
   const [unpaidCount, setUnpaidCount] = useState(0);
-  const [messageBadgeCount, setMessageBadgeCount] = useState(0); // Unique patients messaging badge
+  const [messageBadgeCount, setMessageBadgeCount] = useState(0); // Unique patients with unread messages
 
   useEffect(() => {
     const fetchSidebarData = async () => {
@@ -32,7 +32,7 @@ const AdminSidebar = ({ admin, setAdmin }) => {
           setUnpaidCount(unpaidBilling.length);
         }
 
-        // 2. Fetch chats to count unique patients who messaged
+        // 2. Fetch chats to count unique patients with unread messages
         const chatRes = await axios.get(`${import.meta.env.VITE_API_URL}/api/chats`);
         const rawList =
           chatRes.data?.messages ||
@@ -41,21 +41,30 @@ const AdminSidebar = ({ admin, setAdmin }) => {
           (Array.isArray(chatRes.data) ? chatRes.data : []);
 
         if (Array.isArray(rawList)) {
-          const patientItems = rawList.filter(
-            item =>
+          const unreadPatientItems = rawList.filter(item => {
+            const isFromPatient =
               item.senderModel === 'User' ||
               item.senderType === 'patient' ||
               item.sender === 'patient' ||
-              item.patientId ||
-              item.isAdmin === false
-          );
+              Boolean(item.patientId) ||
+              item.isAdmin === false;
 
-          const uniquePatients = new Set(
-            patientItems
+            const isAlreadyRead =
+              item.read === true ||
+              item.isRead === true ||
+              item.seen === true ||
+              item.unread === false ||
+              String(item.status || '').trim().toLowerCase() === 'read';
+
+            return isFromPatient && !isAlreadyRead;
+          });
+
+          const uniqueUnreadPatients = new Set(
+            unreadPatientItems
               .map(item => item.patientId || item.userId || item.email || item.sender)
               .filter(Boolean)
           );
-          setMessageBadgeCount(uniquePatients.size);
+          setMessageBadgeCount(uniqueUnreadPatients.size);
         }
       } catch (error) {
         console.error("Failed to fetch sidebar badge data", error);
@@ -63,10 +72,18 @@ const AdminSidebar = ({ admin, setAdmin }) => {
     };
 
     fetchSidebarData();
+
+    const handleChatRefresh = () => {
+      fetchSidebarData();
+    };
+    window.addEventListener('admin-chat-updated', handleChatRefresh);
     
     // Poll every 30 seconds to keep live chat counts updated
     const interval = setInterval(fetchSidebarData, 30000);
-    return () => clearInterval(interval);
+    return () => {
+      window.removeEventListener('admin-chat-updated', handleChatRefresh);
+      clearInterval(interval);
+    };
   }, []);
 
   const handleAdminLogout = async (e) => {
