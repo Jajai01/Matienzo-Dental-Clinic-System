@@ -9,7 +9,7 @@ const AdminSidebar = ({ admin, setAdmin }) => {
   // State for badges
   const [pendingCount, setPendingCount] = useState(0);
   const [unpaidCount, setUnpaidCount] = useState(0);
-  const [messageBadgeCount, setMessageBadgeCount] = useState(0); // 🔑 Unique patients messaging badge
+  const [messageBadgeCount, setMessageBadgeCount] = useState(0); // Unique patients messaging badge
 
   useEffect(() => {
     const fetchSidebarData = async () => {
@@ -32,16 +32,28 @@ const AdminSidebar = ({ admin, setAdmin }) => {
           setUnpaidCount(unpaidBilling.length);
         }
 
-        // 2. Fetch support/chat messages to count unique patients who messaged
-        const msgRes = await axios.get(`${import.meta.env.VITE_API_URL}/api/support/messages`); 
-        const messages = msgRes.data?.messages || msgRes.data || [];
-        
-        if (Array.isArray(messages)) {
-          // Count unique patients who sent messages
+        // 2. Fetch chats to count unique patients who messaged
+        const chatRes = await axios.get(`${import.meta.env.VITE_API_URL}/api/chats`);
+        const rawList =
+          chatRes.data?.messages ||
+          chatRes.data?.chats ||
+          chatRes.data?.conversations ||
+          (Array.isArray(chatRes.data) ? chatRes.data : []);
+
+        if (Array.isArray(rawList)) {
+          const patientItems = rawList.filter(
+            item =>
+              item.senderModel === 'User' ||
+              item.senderType === 'patient' ||
+              item.sender === 'patient' ||
+              item.patientId ||
+              item.isAdmin === false
+          );
+
           const uniquePatients = new Set(
-            messages
-              .filter(msg => msg.senderModel === 'User' || msg.senderType === 'patient' || !msg.isAdmin)
-              .map(msg => msg.patientId || msg.userId || msg.email || msg.sender)
+            patientItems
+              .map(item => item.patientId || item.userId || item.email || item.sender)
+              .filter(Boolean)
           );
           setMessageBadgeCount(uniquePatients.size);
         }
@@ -86,7 +98,7 @@ const AdminSidebar = ({ admin, setAdmin }) => {
           id: 'admin-dashboard', 
           label: 'Dashboard', 
           path: '/admin-dashboard',
-          badge: messageBadgeCount > 0 ? messageBadgeCount : null // 🔑 Moved chat message badge here
+          badge: messageBadgeCount > 0 ? messageBadgeCount : null
         }
       ]
     },
