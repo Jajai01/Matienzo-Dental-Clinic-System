@@ -7,7 +7,8 @@ import {
   getAllMedicalRecords,
   updateDiagnosis,
   addPrescription,
-  uploadMedicalPhoto
+  uploadMedicalPhoto,
+  getR2Image
 } from '../controllers/medicalRecordController.js';
 
 const router = express.Router();
@@ -18,7 +19,8 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
 });
 
-// ADMIN ROUTE: Must go BEFORE the patientId route so Express doesn't get confused
+// ADMIN & PROXY ROUTES: Must go BEFORE the /:patientId route so Express doesn't treat them as a patientId
+router.get('/r2-image', getR2Image);
 router.get('/admin/all', getAllMedicalRecords);
 router.patch('/:patientId/history/:historyId', updateDiagnosis);
 

@@ -1,4 +1,4 @@
-import MedicalRecord  from '../models/MedicalData.js';
+import MedicalRecord from '../models/MedicalData.js';
 import { Chat } from '../models/Chat.js';
 import mongoose from 'mongoose';
 import User from '../models/user.js';
@@ -7,7 +7,7 @@ import PDFDocument from 'pdfkit';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import crypto from 'crypto';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -26,6 +26,40 @@ const s3Client = new S3Client({
 });
 
 const BUCKET_NAME = process.env.R2_BUCKET_NAME;
+
+const buildProxyImageUrl = (req, fileNameOrUrl) => {
+  if (!fileNameOrUrl) return '';
+  const value = String(fileNameOrUrl).trim();
+  const baseUrl = (process.env.BACKEND_URL || process.env.API_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+
+  let key = value;
+  if (value.includes('/api/')) {
+    return value;
+  }
+  if (value.startsWith('http://') || value.startsWith('https://')) {
+    try {
+      const parsed = new URL(value);
+      key = parsed.pathname.replace(/^\/+/, '');
+    } catch {
+      key = value;
+    }
+  } else {
+    key = value.replace(/^\/+/, '');
+  }
+
+  return `${baseUrl}/api/medical-records/r2-image?key=${encodeURIComponent(key)}`;
+};
+
+const normalizePhotosForResponse = (req, photos = []) => {
+  if (!Array.isArray(photos)) return [];
+  return photos.map((photo) => {
+    const plain = typeof photo.toObject === 'function' ? photo.toObject() : { ...photo };
+    return {
+      ...plain,
+      url: buildProxyImageUrl(req, plain.url)
+    };
+  });
+};
 
 // ==========================================
 // BREVO HTTPS EMAIL HELPER (Bypasses Render SMTP Block)
@@ -102,9 +136,8 @@ export const uploadMedicalPhoto = async (req, res) => {
 
     await s3Client.send(new PutObjectCommand(uploadParams));
 
-    // 3. Form the permanent public HTTPS URL
-    const publicDomain = process.env.R2_PUBLIC_URL ? process.env.R2_PUBLIC_URL.replace(/\/$/, '') : '';
-    const imageUrl = `${publicDomain}/${fileName}`;
+    // 3. Form backend proxy URL so r2.dev DNS issues never block image display
+    const imageUrl = buildProxyImageUrl(req, fileName);
 
     let recordQuery = { patientId: patientId };
     if (mongoose.Types.ObjectId.isValid(patientId)) {
@@ -128,18 +161,20 @@ export const uploadMedicalPhoto = async (req, res) => {
     }
 
     record.photos.push({
-      url: imageUrl,
+      url: fileName,
       date: new Date()
     });
 
     await record.save();
+
+    const formattedPhotos = normalizePhotosForResponse(req, record.photos);
 
     // Respond immediately so upload never hangs or triggers CORS/timeout errors
     res.status(200).json({
       success: true,
       message: 'Photo uploaded successfully to Cloudflare R2!',
       imageUrl,
-      photos: record.photos
+      photos: formattedPhotos
     });
 
     // Dispatch Email Notification to Clinic asynchronously via Brevo
@@ -183,6 +218,49 @@ export const uploadMedicalPhoto = async (req, res) => {
   }
 };
 
+export const getR2Image = async (req, res) => {
+  try {
+    const rawKey = req.query.key || req.query.url || '';
+    if (!rawKey) {
+      return res.status(400).json({ success: false, message: 'Missing image key or URL.' });
+    }
+
+    let objectKey = String(rawKey).trim();
+    if (objectKey.startsWith('http://') || objectKey.startsWith('https://')) {
+      const parsed = new URL(objectKey);
+      objectKey = parsed.pathname.replace(/^\/+/, '');
+    } else {
+      objectKey = objectKey.replace(/^\/+/, '');
+    }
+
+    const r2Response = await s3Client.send(
+      new GetObjectCommand({
+        Bucket: BUCKET_NAME,
+        Key: objectKey,
+      })
+    );
+
+    if (r2Response.ContentType) {
+      res.setHeader('Content-Type', r2Response.ContentType);
+    }
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+
+    if (r2Response.Body && typeof r2Response.Body.pipe === 'function') {
+      r2Response.Body.pipe(res);
+    } else if (r2Response.Body) {
+      const bytes = await r2Response.Body.transformToByteArray();
+      res.send(Buffer.from(bytes));
+    } else {
+      res.status(404).end();
+    }
+  } catch (error) {
+    console.error('R2 Fetch Error:', error);
+    if (!res.headersSent) {
+      res.status(404).json({ success: false, message: 'Image not found in Cloudflare R2.' });
+    }
+  }
+};
+
 export const getMedicalRecords = async (req, res) => {
   try {
     const requestedId = req.params.patientId;
@@ -198,7 +276,7 @@ export const getMedicalRecords = async (req, res) => {
       success: true,
       history: record ? record.history : [],
       prescriptions: record ? record.prescriptions : [],
-      photos: record ? record.photos || [] : []
+      photos: record ? normalizePhotosForResponse(req, record.photos || []) : []
     });
   } catch (err) {
     console.error("Error fetching medical records:", err);
@@ -238,7 +316,14 @@ export const sendMessage = async (req, res) => {
 export const getAllMedicalRecords = async (req, res) => {
   try {
     const records = await MedicalRecord.find().sort({ updatedAt: -1 });
-    res.status(200).json({ success: true, records });
+    const formattedRecords = records.map((rec) => {
+      const plain = typeof rec.toObject === 'function' ? rec.toObject() : { ...rec };
+      return {
+        ...plain,
+        photos: normalizePhotosForResponse(req, plain.photos || [])
+      };
+    });
+    res.status(200).json({ success: true, records: formattedRecords });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
