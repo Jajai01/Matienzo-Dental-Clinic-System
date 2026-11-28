@@ -30,6 +30,7 @@ const AdminDashboard = ({ user, admin, setAdmin }) => {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [activeChat, setActiveChat] = useState(null);
   const [replyText, setReplyText] = useState("");
+  const [chatSearchQuery, setChatSearchQuery] = useState("");
   const [patientNamesMap, setPatientNamesMap] = useState({}); 
   const chatScrollRef = useRef(null);
 
@@ -116,7 +117,7 @@ const AdminDashboard = ({ user, admin, setAdmin }) => {
       setPatientNamesMap(nameMap);
 
       // 4. Fetch Chats
-      const chatRes = await axios.get(`${import.meta.env.VITE_API_URL}/api/chats`).catch(()=> null);
+      const chatRes = await axios.get(`${import.meta.env.VITE_API_URL}/api/chats`).catch(() => null);
       if (chatRes?.data) {
         const chatArray = chatRes.data.chats || chatRes.data.data || chatRes.data.messages || (Array.isArray(chatRes.data) ? chatRes.data : []);
         setChats(chatArray);
@@ -295,6 +296,23 @@ const AdminDashboard = ({ user, admin, setAdmin }) => {
 
   const totalUnreadCount = chats.filter(isChatUnread).length;
 
+  const filteredChats = chats.filter((chat) => {
+    const query = chatSearchQuery.trim().toLowerCase();
+    if (!query) return true;
+
+    const displayName = getPatientDisplayName(chat).toLowerCase();
+    const patientId = String(chat.patientId || '').toLowerCase();
+    const userId = String(chat.userId || '').toLowerCase();
+    const chatId = String(chat._id || '').toLowerCase();
+
+    return (
+      displayName.includes(query) ||
+      patientId.includes(query) ||
+      userId.includes(query) ||
+      chatId.includes(query)
+    );
+  });
+
   // Format date and time reliably for inbox list & message bubbles
   const formatMessageDateTime = (msg) => {
     if (!msg) return '';
@@ -317,12 +335,14 @@ const AdminDashboard = ({ user, admin, setAdmin }) => {
 
     setActiveChat(updatedChat);
     setChats(prevChats => prevChats.map(c => c._id === chat._id ? updatedChat : c));
+    window.dispatchEvent(new Event('admin-chat-updated'));
 
     if (isChatUnread(chat)) {
       try {
         await axios.patch(`${import.meta.env.VITE_API_URL}/api/chats/patient/${chat.patientId}/read`, {
           readerRole: 'doctor'
         });
+        window.dispatchEvent(new Event('admin-chat-updated'));
       } catch (error) {
         console.error("Failed to mark messages as read on backend", error);
       }
@@ -669,45 +689,86 @@ const AdminDashboard = ({ user, admin, setAdmin }) => {
                   <p className="text-[10px] text-[#D4AF37] font-medium uppercase tracking-widest mt-0.5">{activeChat ? `ID: ${activeChat.patientId}` : 'Inbox'}</p>
                 </div>
               </div>
-              <button onClick={() => setIsChatOpen(false)} className="text-slate-400 hover:text-white bg-white/10 rounded-full p-1.5 transition-colors cursor-pointer">
+              <button
+                onClick={() => {
+                  setIsChatOpen(false);
+                  setActiveChat(null);
+                  setChatSearchQuery("");
+                }}
+                className="text-slate-400 hover:text-white bg-white/10 rounded-full p-1.5 transition-colors cursor-pointer"
+              >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12"></path></svg>
               </button>
             </div>
 
-            <div className="flex-1 bg-[#fbfbfd] overflow-hidden relative">
+            <div className="flex-1 bg-[#fbfbfd] overflow-hidden flex flex-col relative">
               {!activeChat ? (
-                <div className="h-full overflow-y-auto custom-scrollbar p-2">
-                  {chats.length > 0 ? chats.map(chat => (
-                    <div 
-                      key={chat._id} 
-                      onClick={() => handleOpenChat(chat)}
-                      className="flex items-center gap-4 p-4 hover:bg-slate-100 rounded-2xl cursor-pointer transition-colors relative"
-                    >
-                      <div className="w-12 h-12 rounded-full bg-slate-900 text-[#D4AF37] flex items-center justify-center font-bold text-sm shrink-0 border-2 border-white shadow-sm">
-                        {getInitials(chat)}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex justify-between items-baseline mb-1 gap-2">
-                          <h4 className="text-sm font-bold text-slate-900 truncate">{getPatientDisplayName(chat)}</h4>
-                          <span className="text-[10px] font-semibold text-slate-400 shrink-0">
-                            {formatMessageDateTime(chat.messages?.[chat.messages.length - 1])}
-                          </span>
-                        </div>
-                        <p className={`text-xs truncate ${isChatUnread(chat) ? 'font-bold text-slate-900' : 'text-slate-500 font-medium'}`}>
-                          {chat.messages?.[chat.messages.length - 1]?.text || 'No messages yet'}
-                        </p>
-                      </div>
-                      {isChatUnread(chat) && (
-                        <div className="w-2.5 h-2.5 bg-red-500 rounded-full shrink-0 shadow-sm shadow-red-500/50"></div>
+                <>
+                  {/* 🔍 SEARCH BY PATIENT NAME OR ID */}
+                  <div className="px-3 pt-3 pb-2 bg-[#fbfbfd] border-b border-slate-100 shrink-0">
+                    <div className="relative flex items-center">
+                      <input
+                        type="text"
+                        value={chatSearchQuery}
+                        onChange={(e) => setChatSearchQuery(e.target.value)}
+                        placeholder="Search patient by name or ID..."
+                        className="w-full bg-white border border-slate-200 rounded-full pl-4 pr-8 py-2 text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#D4AF37]"
+                      />
+                      {chatSearchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setChatSearchQuery("")}
+                          aria-label="Clear search"
+                          className="absolute right-3 text-slate-400 hover:text-slate-700 text-xs font-bold cursor-pointer"
+                        >
+                          ✕
+                        </button>
                       )}
                     </div>
-                  )) : (
-                    <div className="h-full flex flex-col items-center justify-center text-slate-400">
-                      <span className="text-4xl mb-2">📬</span>
-                      <p className="text-xs font-semibold">No messages yet.</p>
-                    </div>
-                  )}
-                </div>
+                  </div>
+
+                  <div className="flex-1 overflow-y-auto custom-scrollbar p-2">
+                    {filteredChats.length > 0 ? filteredChats.map(chat => (
+                      <div 
+                        key={chat._id} 
+                        onClick={() => handleOpenChat(chat)}
+                        className="flex items-center gap-4 p-4 hover:bg-slate-100 rounded-2xl cursor-pointer transition-colors relative"
+                      >
+                        <div className="w-12 h-12 rounded-full bg-slate-900 text-[#D4AF37] flex items-center justify-center font-bold text-sm shrink-0 border-2 border-white shadow-sm">
+                          {getInitials(chat)}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex justify-between items-baseline mb-1 gap-2">
+                            <h4 className="text-sm font-bold text-slate-900 truncate">{getPatientDisplayName(chat)}</h4>
+                            <span className="text-[10px] font-semibold text-slate-400 shrink-0">
+                              {formatMessageDateTime(chat.messages?.[chat.messages.length - 1])}
+                            </span>
+                          </div>
+                          {chat.patientId && (
+                            <p className="text-[10px] font-mono text-slate-400 truncate mb-0.5">
+                              ID: {chat.patientId}
+                            </p>
+                          )}
+                          <p className={`text-xs truncate ${isChatUnread(chat) ? 'font-bold text-slate-900' : 'text-slate-500 font-medium'}`}>
+                            {chat.messages?.[chat.messages.length - 1]?.text || 'No messages yet'}
+                          </p>
+                        </div>
+                        {isChatUnread(chat) && (
+                          <div className="w-2.5 h-2.5 bg-red-500 rounded-full shrink-0 shadow-sm shadow-red-500/50"></div>
+                        )}
+                      </div>
+                    )) : (
+                      <div className="h-full flex flex-col items-center justify-center text-slate-400 px-4 text-center">
+                        <span className="text-4xl mb-2">📬</span>
+                        <p className="text-xs font-semibold">
+                          {chatSearchQuery.trim()
+                            ? `No patient found matching "${chatSearchQuery.trim()}".`
+                            : "No messages yet."}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </>
               ) : (
                 <div className="h-full flex flex-col">
                   <div ref={chatScrollRef} className="flex-1 overflow-y-auto p-5 space-y-4">
