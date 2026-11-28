@@ -228,14 +228,28 @@ const MedicalRecord = ({ user, setUser }) => {
 
   // Helper to fix localhost vs production image URLs
   const getImageUrl = (url) => {
-    if (!url) return '';
-    if (url.startsWith('http') && !url.includes('localhost') && !url.includes('127.0.0.1')) {
-      return url;
-    }
-    const cleanedPath = url.replace(/^https?:\/\/[^/]+/, '');
-    const baseUrl = import.meta.env.VITE_API_URL || '';
-    return `${baseUrl}${cleanedPath.startsWith('/') ? '' : '/'}${cleanedPath}`;
-  };
+  if (!url) return '';
+  const trimmed = String(url).trim();
+
+  if (
+    trimmed.startsWith('https://') ||
+    (trimmed.startsWith('http://') &&
+      !trimmed.includes('localhost') &&
+      !trimmed.includes('127.0.0.1'))
+  ) {
+    return trimmed;
+  }
+
+  const cleanedPath = trimmed.replace(/^https?:\/\/[^/]+/, '').replace(/^\/+/, '');
+  const rawBase = (import.meta.env.VITE_API_URL || '').trim();
+  if (!rawBase) return `/${cleanedPath}`;
+
+  const normalizedBase = /^https?:\/\//i.test(rawBase)
+    ? rawBase.replace(/\/+$/, '')
+    : `https://${rawBase.replace(/\/+$/, '')}`;
+
+  return `${normalizedBase}/${cleanedPath}`;
+};
 
   // 🔑 Calculate unread messages from doctor
   const unreadCount = messages.filter(m => m.sender !== 'patient' && !m.read).length;

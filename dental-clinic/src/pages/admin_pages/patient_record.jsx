@@ -7,7 +7,7 @@ const AdminRecords = ({ admin, setAdmin }) => {
   const [records, setRecords] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
-  
+
   // Pagination States
   const [currentPage, setCurrentPage] = useState(1);
   const recordsPerPage = 50;
@@ -20,6 +20,7 @@ const AdminRecords = ({ admin, setAdmin }) => {
   const [editingHistoryId, setEditingHistoryId] = useState(null);
   const [draftDiagnosis, setDraftDiagnosis] = useState('');
   const [isSavingNote, setIsSavingNote] = useState(false);
+  const [savedHistoryId, setSavedHistoryId] = useState(null);
 
   // 🔑 3 Category Accordion States for the Master File Modal
   const [openSections, setOpenSections] = useState({
@@ -43,15 +44,28 @@ const AdminRecords = ({ admin, setAdmin }) => {
     return dateObj.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
   };
 
-  // 🔑 Helper to fix localhost vs production image URLs
+  // 🔑 Helper to safely resolve R2 public URLs and relative/localhost paths
   const getImageUrl = (url) => {
     if (!url) return '';
-    if (url.startsWith('http') && !url.includes('localhost') && !url.includes('127.0.0.1')) {
-      return url;
+    const trimmed = String(url).trim();
+    if (
+      trimmed.startsWith('https://') ||
+      (trimmed.startsWith('http://') &&
+        !trimmed.includes('localhost') &&
+        !trimmed.includes('127.0.0.1'))
+    ) {
+      return trimmed;
     }
-    const cleanedPath = url.replace(/^https?:\/\/[^/]+/, '');
-    const baseUrl = import.meta.env.VITE_API_URL || '';
-    return `${baseUrl}${cleanedPath.startsWith('/') ? '' : '/'}${cleanedPath}`;
+
+    const cleanedPath = trimmed.replace(/^https?:\/\/[^/]+/, '').replace(/^\/+/, '');
+    const rawBase = (import.meta.env.VITE_API_URL || '').trim();
+    if (!rawBase) return `/${cleanedPath}`;
+
+    const normalizedBase = /^https?:\/\//i.test(rawBase)
+      ? rawBase.replace(/\/+$/, '')
+      : `https://${rawBase.replace(/\/+$/, '')}`;
+
+    return `${normalizedBase}/${cleanedPath}`;
   };
 
   // Fetch all medical records on page load
@@ -90,11 +104,11 @@ const AdminRecords = ({ admin, setAdmin }) => {
   const sortedRecords = [...filteredRecords].sort((a, b) => {
     const aDates = a.history ? a.history.map(h => new Date(h.date).getTime()).filter(t => !isNaN(t)) : [];
     const bDates = b.history ? b.history.map(h => new Date(h.date).getTime()).filter(t => !isNaN(t)) : [];
-    
+
     const aLatest = aDates.length > 0 ? Math.max(...aDates) : 0;
     const bLatest = bDates.length > 0 ? Math.max(...bDates) : 0;
-    
-    return bLatest - aLatest; 
+
+    return bLatest - aLatest;
   });
 
   // 3. PAGINATION MATH
@@ -109,6 +123,7 @@ const AdminRecords = ({ admin, setAdmin }) => {
     setSelectedPatient(patientRecord);
     setIsModalOpen(true);
     setEditingHistoryId(null);
+    setSavedHistoryId(null);
     setOpenSections({ history: true, prescriptions: false, photos: false });
   };
 
@@ -116,6 +131,7 @@ const AdminRecords = ({ admin, setAdmin }) => {
     setIsModalOpen(false);
     setSelectedPatient(null);
     setEditingHistoryId(null);
+    setSavedHistoryId(null);
   };
 
   const toggleSection = (sectionKey) => {
@@ -133,24 +149,35 @@ const AdminRecords = ({ admin, setAdmin }) => {
     setIsSavingNote(true);
 
     try {
-      const res = await axios.patch(`${import.meta.env.VITE_API_URL}/api/medical-records/${selectedPatient.patientId}/history/${historyId}`, {
-        diagnosis: draftDiagnosis
-      });
+      const res = await axios.patch(
+        `${import.meta.env.VITE_API_URL}/api/medical-records/${selectedPatient.patientId}/history/${historyId}`,
+        { diagnosis: draftDiagnosis.trim() }
+      );
 
-      if (res.data.success) {
-        const updatedPatient = { ...selectedPatient };
-        const targetHistory = updatedPatient.history.find(h => h.id === historyId);
-        if (targetHistory) {
-          targetHistory.diagnosis = draftDiagnosis;
-        }
+      if (res.data?.success !== false) {
+        const updatedDiagnosis = draftDiagnosis.trim();
+        const updatedPatient = {
+          ...selectedPatient,
+          history: (selectedPatient.history || []).map((h, idx) =>
+            (h.id || h._id || idx) === historyId
+              ? { ...h, diagnosis: updatedDiagnosis }
+              : h
+          )
+        };
+
         setSelectedPatient(updatedPatient);
-
-        setRecords(records.map(rec => 
-          rec.patientId === selectedPatient.patientId ? updatedPatient : rec
-        ));
+        setRecords(prev =>
+          prev.map(rec =>
+            rec.patientId === selectedPatient.patientId ? updatedPatient : rec
+          )
+        );
 
         setEditingHistoryId(null);
-        
+        setSavedHistoryId(historyId);
+        setTimeout(() => {
+          setSavedHistoryId(curr => (curr === historyId ? null : curr));
+        }, 4000);
+
         toast.success("Diagnosis saved and updated successfully!", {
           position: "top-right",
           duration: 4000,
@@ -175,10 +202,10 @@ const AdminRecords = ({ admin, setAdmin }) => {
     <div className="flex w-full min-h-screen bg-slate-50 text-slate-900 antialiased font-sans relative">
       <Toaster position="top-right" />
       <AdminSidebar admin={admin} setAdmin={setAdmin} />
-      
+
       <main className="flex-1 pt-12.5 pr-8 pb-8 pl-25 min-h-screen">
         <div className="w-full max-w-6xl space-y-8">
-          
+
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-200 pb-6">
             <div>
               <h1 className="text-3xl font-black text-slate-900 tracking-tight">Patient Records System</h1>
@@ -187,9 +214,9 @@ const AdminRecords = ({ admin, setAdmin }) => {
             <div className="w-full md:w-80">
               <label className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1 block">Search Patient</label>
               <div className="relative">
-                <input 
-                  type="text" 
-                  placeholder="Search by Name or ID..." 
+                <input
+                  type="text"
+                  placeholder="Search by Name or ID..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full border-2 border-slate-200 rounded-xl py-2 px-4 text-sm font-medium focus:border-blue-600 focus:ring-0 outline-none transition-all pr-10 bg-white"
@@ -220,8 +247,8 @@ const AdminRecords = ({ admin, setAdmin }) => {
                     <tbody className="divide-y divide-slate-100">
                       {currentRecords.length > 0 ? currentRecords.map((record, idx) => {
                         const historyDates = record.history ? record.history.map(h => new Date(h.date)) : [];
-                        const lastVisit = historyDates.length > 0 
-                          ? formatDate(Math.max(...historyDates)) 
+                        const lastVisit = historyDates.length > 0
+                          ? formatDate(Math.max(...historyDates))
                           : 'No completed visits';
 
                         return (
@@ -243,7 +270,7 @@ const AdminRecords = ({ admin, setAdmin }) => {
                               {lastVisit}
                             </td>
                             <td className="py-4 px-6 text-right">
-                              <button 
+                              <button
                                 onClick={() => openModal(record)}
                                 className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-4 py-2 rounded-lg transition-colors cursor-pointer"
                               >
@@ -270,15 +297,15 @@ const AdminRecords = ({ admin, setAdmin }) => {
                       Showing <strong className="text-slate-800">{indexOfFirstRecord + 1}</strong> to <strong className="text-slate-800">{Math.min(indexOfLastRecord, sortedRecords.length)}</strong> of <strong className="text-slate-800">{sortedRecords.length}</strong> records
                     </span>
                     <div className="flex gap-2">
-                      <button 
-                        onClick={() => paginate(currentPage - 1)} 
+                      <button
+                        onClick={() => paginate(currentPage - 1)}
                         disabled={currentPage === 1}
                         className="px-3 py-1.5 text-xs font-bold border border-slate-200 rounded-lg bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm cursor-pointer"
                       >
                         Previous
                       </button>
-                      <button 
-                        onClick={() => paginate(currentPage + 1)} 
+                      <button
+                        onClick={() => paginate(currentPage + 1)}
                         disabled={currentPage === totalPages}
                         className="px-3 py-1.5 text-xs font-bold border border-slate-200 rounded-lg bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm cursor-pointer"
                       >
@@ -298,7 +325,7 @@ const AdminRecords = ({ admin, setAdmin }) => {
       {isModalOpen && selectedPatient && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
           <div className="bg-white rounded-3xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            
+
             <div className="bg-slate-950 p-6 flex justify-between items-start border-b border-slate-800 shrink-0">
               <div>
                 <h2 className="text-2xl font-black text-amber-400 tracking-tight">
@@ -308,7 +335,7 @@ const AdminRecords = ({ admin, setAdmin }) => {
                   ID: <span className="text-white">{selectedPatient.patientId}</span>
                 </p>
               </div>
-              <button 
+              <button
                 onClick={closeModal}
                 className="w-8 h-8 flex items-center justify-center rounded-full bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white transition-colors cursor-pointer"
               >
@@ -317,7 +344,7 @@ const AdminRecords = ({ admin, setAdmin }) => {
             </div>
 
             <div className="p-8 overflow-y-auto bg-slate-50 space-y-6">
-              
+
               {/* ========================================== */}
               {/* CATEGORY 1: COMPLETED TREATMENT HISTORY    */}
               {/* ========================================== */}
@@ -343,78 +370,88 @@ const AdminRecords = ({ admin, setAdmin }) => {
                 {openSections.history && (
                   <div className="p-6 space-y-4 bg-slate-50/50">
                     {selectedPatient.history && selectedPatient.history.length > 0 ? (
-                      [...selectedPatient.history].reverse().map((visit, idx) => (
-                        <div key={idx} className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-                            <div className="flex items-center gap-3">
-                              <span className="bg-blue-100 text-blue-800 text-[10px] font-bold px-2.5 py-1 rounded-md uppercase tracking-wider">
-                                {formatDate(visit.date)}
+                      [...selectedPatient.history].reverse().map((visit, idx) => {
+                        const rowKey = visit.id || visit._id || idx;
+                        return (
+                          <div key={rowKey} className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                              <div className="flex items-center gap-3">
+                                <span className="bg-blue-100 text-blue-800 text-[10px] font-bold px-2.5 py-1 rounded-md uppercase tracking-wider">
+                                  {formatDate(visit.date)}
+                                </span>
+                                <span className="text-xs font-semibold text-slate-500">Ref: {visit.id}</span>
+                              </div>
+                              <span className="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-md">
+                                Attending: {visit.dentist}
                               </span>
-                              <span className="text-xs font-semibold text-slate-500">Ref: {visit.id}</span>
                             </div>
-                            <span className="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-md">
-                              Attending: {visit.dentist}
-                            </span>
-                          </div>
-                          
-                          <div className="mb-2">
-                            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block mb-0.5">Procedure</span>
-                            <p className="text-base font-bold text-slate-900">{visit.treatment}</p>
-                          </div>
 
-                          <div className="bg-slate-50 border border-slate-100 p-3 rounded-xl mt-3">
-                            <div className="flex justify-between items-center mb-1.5">
-                              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Clinical Diagnosis / Notes</span>
-                              
-                              {editingHistoryId === visit.id ? (
+                            <div className="mb-2">
+                              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block mb-0.5">Procedure</span>
+                              <p className="text-base font-bold text-slate-900">{visit.treatment}</p>
+                            </div>
+
+                            <div className="bg-slate-50 border border-slate-100 p-3 rounded-xl mt-3">
+                              <div className="flex justify-between items-center mb-1.5">
                                 <div className="flex items-center gap-2">
-                                  <button 
-                                    type="button"
-                                    onClick={() => setEditingHistoryId(null)}
-                                    className="text-[10px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
-                                  >
-                                    Cancel
-                                  </button>
-                                  <button 
-                                    type="button"
-                                    onClick={() => handleSaveNote(visit.id)}
-                                    disabled={isSavingNote}
-                                    className="text-[10px] bg-blue-600 hover:bg-blue-700 text-white font-bold px-3 py-1 rounded-md shadow-sm disabled:opacity-50 cursor-pointer"
-                                  >
-                                    {isSavingNote ? 'Saving...' : 'Save Note'}
-                                  </button>
+                                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Clinical Diagnosis / Notes</span>
+                                  {savedHistoryId === rowKey && (
+                                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md">
+                                      ✓ Saved
+                                    </span>
+                                  )}
                                 </div>
+
+                                {editingHistoryId === rowKey ? (
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingHistoryId(null)}
+                                      className="text-[10px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                                    >
+                                      Cancel
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSaveNote(rowKey)}
+                                      disabled={isSavingNote}
+                                      className="text-[10px] bg-blue-600 hover:bg-blue-700 text-white font-bold px-3 py-1 rounded-md shadow-sm disabled:opacity-50 cursor-pointer"
+                                    >
+                                      {isSavingNote ? 'Saving...' : 'Save Note'}
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingHistoryId(rowKey);
+                                      setDraftDiagnosis(visit.diagnosis === "Pending Notes" ? "" : (visit.diagnosis || ""));
+                                    }}
+                                    className="text-[10px] font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
+                                  >
+                                    Edit Note
+                                  </button>
+                                )}
+                              </div>
+
+                              {editingHistoryId === rowKey ? (
+                                <textarea
+                                  autoFocus
+                                  rows="3"
+                                  value={draftDiagnosis}
+                                  onChange={(e) => setDraftDiagnosis(e.target.value)}
+                                  placeholder="Type the official clinical diagnosis here..."
+                                  className="w-full text-sm p-2.5 border-2 border-blue-400 rounded-lg focus:outline-none focus:ring-4 focus:ring-blue-500/20 resize-none font-medium text-slate-800 bg-white"
+                                />
                               ) : (
-                                <button 
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingHistoryId(visit.id);
-                                    setDraftDiagnosis(visit.diagnosis === "Pending Notes" ? "" : visit.diagnosis);
-                                  }}
-                                  className="text-[10px] font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
-                                >
-                                  Edit Note
-                                </button>
+                                <p className={`text-sm font-medium leading-relaxed ${visit.diagnosis === "Pending Notes" ? 'text-amber-600 italic' : 'text-slate-700'}`}>
+                                  {visit.diagnosis || 'No additional clinical notes provided.'}
+                                </p>
                               )}
                             </div>
-
-                            {editingHistoryId === visit.id ? (
-                              <textarea 
-                                autoFocus
-                                rows="3"
-                                value={draftDiagnosis}
-                                onChange={(e) => setDraftDiagnosis(e.target.value)}
-                                placeholder="Type the official clinical diagnosis here..."
-                                className="w-full text-sm p-2.5 border-2 border-blue-400 rounded-lg focus:outline-none focus:ring-4 focus:ring-blue-500/20 resize-none font-medium text-slate-800 bg-white"
-                              />
-                            ) : (
-                              <p className={`text-sm font-medium leading-relaxed ${visit.diagnosis === "Pending Notes" ? 'text-amber-600 italic' : 'text-slate-700'}`}>
-                                {visit.diagnosis || 'No additional clinical notes provided.'}
-                              </p>
-                            )}
                           </div>
-                        </div>
-                      ))
+                        );
+                      })
                     ) : (
                       <div className="text-center py-10 text-sm text-slate-500 italic border-2 border-dashed border-slate-200 rounded-2xl bg-white">
                         No historical treatments recorded for this patient.
@@ -505,9 +542,9 @@ const AdminRecords = ({ admin, setAdmin }) => {
                           return (
                             <div key={index} className="bg-white border border-slate-200 rounded-2xl p-2.5 flex flex-col gap-2 shadow-sm">
                               <a href={resolvedUrl} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-xl border border-slate-100">
-                                <img 
-                                  src={resolvedUrl} 
-                                  alt="Patient uploaded medical document" 
+                                <img
+                                  src={resolvedUrl}
+                                  alt="Patient uploaded medical document"
                                   className="w-full h-32 object-cover hover:scale-105 transition-transform duration-300"
                                 />
                               </a>
@@ -515,10 +552,10 @@ const AdminRecords = ({ admin, setAdmin }) => {
                                 <span className="text-[10px] text-slate-400 font-bold">
                                   {photo.date ? formatDate(photo.date) : 'Uploaded Image'}
                                 </span>
-                                <a 
-                                  href={resolvedUrl} 
-                                  target="_blank" 
-                                  rel="noopener noreferrer" 
+                                <a
+                                  href={resolvedUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
                                   className="text-[10px] font-bold text-blue-600 hover:underline"
                                 >
                                   View Full
