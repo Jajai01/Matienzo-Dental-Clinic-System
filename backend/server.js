@@ -24,6 +24,7 @@ import testimonialRoutes from './routers/testimonialRoutes.js';
 import inventoryRoutes from './routers/inventory.js';
 import installmentRoutes from './routers/installmentRoutes.js';
 import blockedDateRoutes from './routers/BlockedDates.js';
+import supportRoutes from './routers/supportRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -77,6 +78,7 @@ app.use('/api/expenses', expenseRoute);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/inventory', inventoryRoutes);
 
+app.use('/api/support', supportRoutes);
 // Static Uploads Folder
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 

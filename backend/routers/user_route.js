@@ -4,14 +4,16 @@ import {
     loginUser, 
     adminAuth, 
     getPatientProfile, 
+    getAllUsers,
     logoutUser,
     updateOnlineStatus,
-    forgotPassword, // 🔑 NEW: Import forgot password
-    resetPassword   // 🔑 NEW: Import reset password
+    forgotPassword,
+    resetPassword
 } from '../controllers/authControllers.js';
 
 const router = express.Router();
 
+router.get('/', getAllUsers);
 router.post('/register', registerUser);
 router.post('/login', loginUser);
 router.post('/logout', logoutUser);
@@ -22,7 +24,7 @@ router.get('/profile/:patientId', getPatientProfile);
 router.patch('/status/:patientId', updateOnlineStatus);
 
 // ==========================================
-// 🔑 NEW: PASSWORD RESET ROUTES
+// PASSWORD RESET ROUTES
 // ==========================================
 router.post('/forgot-password', forgotPassword);
 router.post('/reset-password/:token', resetPassword);
