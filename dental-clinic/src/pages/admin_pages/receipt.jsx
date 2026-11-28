@@ -7,10 +7,12 @@ import clinicLogo from '../../assets/logo_no_bg.png';
 
 const extractDiscountValue = (apt, subtotalForItem = 0) => {
   const rawDiscount =
+    apt.discountApplied ??
     apt.discount ??
     apt.discountAmount ??
     apt.discountValue ??
     apt.promoDiscount ??
+    apt.billing?.discountApplied ??
     apt.billing?.discount ??
     apt.billing?.discountAmount ??
     0;
@@ -52,14 +54,12 @@ const AdminReceipts = ({ admin, setAdmin }) => {
 
   const paidAppointments = appointments.filter(a => {
     const isPaid = String(a.paymentStatus || '').trim().toLowerCase() === "paid";
-    const matchesSearch = (
-      a.patientName?.toLowerCase().includes(searchQuery.toLowerCase()) || 
-      a.referenceCode?.toLowerCase().includes(searchQuery.toLowerCase())
-    );
+    const matchesSearch = (a.patientName?.toLowerCase().includes(searchQuery.toLowerCase()) || 
+                          a.referenceCode?.toLowerCase().includes(searchQuery.toLowerCase()));
     return isPaid && matchesSearch;
   });
 
-  // Consolidate identical services, calculate subtotal, discount, and grand total
+  // 🔑 UPDATED LOGIC: Consolidate identical services, calculate subtotal, discount, and grand total
   const groupedTransactions = Object.values(paidAppointments.reduce((acc, curr) => {
     const key = `${curr.patientName}_${curr.selectedDate}`;
     
@@ -77,15 +77,18 @@ const AdminReceipts = ({ admin, setAdmin }) => {
     }
 
     const serviceName = curr.service;
-    const serviceCost = Number(curr.billingAmount ?? curr.amount ?? curr.price ?? 0) || 0;
+    const serviceCost = Number(curr.billingAmount) || 0;
     const itemDiscount = extractDiscountValue(curr, serviceCost);
     
+    // Check if this specific service is already listed for this patient today
     const existingServiceIndex = acc[key].services.findIndex(s => s.name === serviceName);
 
     if (existingServiceIndex > -1) {
+      // If it exists, increase quantity and add to the combined cost
       acc[key].services[existingServiceIndex].quantity += 1;
       acc[key].services[existingServiceIndex].cost += serviceCost;
     } else {
+      // If it doesn't exist, add it with a quantity of 1
       acc[key].services.push({ 
         name: serviceName, 
         cost: serviceCost,
@@ -94,9 +97,7 @@ const AdminReceipts = ({ admin, setAdmin }) => {
     }
 
     acc[key].subtotal += serviceCost;
-    // Use the highest non-zero discount if repeated on split records, or accumulate distinct discounts
-    acc[key].discount = Math.max(acc[key].discount, itemDiscount);
-    acc[key].discount = Math.min(acc[key].discount, acc[key].subtotal);
+    acc[key].discount = Math.min(acc[key].subtotal, Math.max(acc[key].discount, itemDiscount));
     acc[key].totalAmount = Math.max(0, acc[key].subtotal - acc[key].discount);
 
     return acc;
@@ -172,7 +173,7 @@ const AdminReceipts = ({ admin, setAdmin }) => {
                     <span className="bg-emerald-100 text-emerald-700 text-[10px] font-bold px-2 py-1 rounded-md uppercase tracking-wider">Paid</span>
                   </div>
                   <div className="text-[10px] text-slate-400 font-mono mt-1">
-                    {group.selectedDate} • {group.services.length} {group.services.length === 1 ? 'Service' : 'Services'} • ₱{group.totalAmount.toFixed(2)}
+                    {group.selectedDate} • {group.services.length} {group.services.length === 1 ? 'Service' : 'Services'}
                   </div>
                 </button>
               )) : (

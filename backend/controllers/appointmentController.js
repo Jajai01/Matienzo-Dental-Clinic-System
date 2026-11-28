@@ -41,9 +41,9 @@ const sendBrevoEmail = async ({ senderName = 'Matienzo Dental Clinic', to, subje
 };
 
 /**
- * @desc    Create a new appointment reservation slot
- * @route   POST /api/appointments
- * @access  Protected (Patient)
+- @desc    Create a new appointment reservation slot
+- @route   POST /api/appointments
+- @access  Protected (Patient)
  */
 export const createAppointment = async (req, res) => {
   try {
@@ -224,9 +224,9 @@ export const createAppointment = async (req, res) => {
 };
 
 /**
- * @desc    Get complete historical and upcoming appointment list for a single patient
- * @route   GET /api/appointments/patient/:patientId
- * @access  Protected (Patient/Admin)
+- @desc    Get complete historical and upcoming appointment list for a single patient
+- @route   GET /api/appointments/patient/:patientId
+- @access  Protected (Patient/Admin)
  */
 export const getPatientAppointments = async (req, res) => {
   try {
@@ -249,9 +249,9 @@ export const getPatientAppointments = async (req, res) => {
 };
 
 /**
- * @desc    Soft-cancel an appointment request
- * @route   PATCH /api/appointments/:id/cancel
- * @access  Protected (Patient/Admin)
+- @desc    Soft-cancel an appointment request
+- @route   PATCH /api/appointments/:id/cancel
+- @access  Protected (Patient/Admin)
  */
 export const cancelAppointment = async (req, res) => {
   try {
@@ -346,9 +346,9 @@ export const cancelAppointment = async (req, res) => {
 };
 
 /**
- * @desc    Get ALL appointments for the Admin Calendar
- * @route   GET /api/admin/appointments
- * @access  Protected (Admin)
+- @desc    Get ALL appointments for the Admin Calendar
+- @route   GET /api/admin/appointments
+- @access  Protected (Admin)
  */
 export const getAdminAppointments = async (req, res) => {
   try {
@@ -368,9 +368,9 @@ export const getAdminAppointments = async (req, res) => {
 };
 
 /**
- * @desc    Update appointment status and send email if cancelled by admin
- * @route   PATCH /api/appointments/admin/appointments/:id/status
- * @access  Protected (Admin)
+- @desc    Update appointment status and send email if cancelled by admin
+- @route   PATCH /api/appointments/admin/appointments/:id/status
+- @access  Protected (Admin)
  */
 export const updateAppointmentStatus = async (req, res) => {
   try {
@@ -530,17 +530,18 @@ export const markAsPaid = async (req, res) => {
 };
 
 /**
- * @desc    Generate Official Receipt PDF (Supports subtotal, discount, and grand total)
- * @route   POST /api/appointments/generate-receipt
- * @access  Protected (Admin)
+- @desc    Generate Official Receipt PDF (Supports subtotal, discount, and grand total)
+- @route   POST /api/appointments/generate-receipt
+- @access  Protected (Admin)
  */
 export const generateReceiptPDF = async (req, res) => {
   try {
     const { patientName, selectedDate, services, subtotal, discount, totalAmount, referenceCode } = req.body;
     const doc = new PDFDocument({ size: 'A5', margin: 40 });
+    const safeName = String(patientName || 'Patient').trim().replace(/\s+/g, '_') || 'Patient';
 
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="Official_Receipt_${patientName.replace(/\s+/g, '_')}.pdf"`);
+    res.setHeader('Content-Disposition', `attachment; filename="Official_Receipt_${safeName}.pdf"`);
 
     doc.pipe(res);
     doc.rect(0, 0, doc.page.width, 10).fill('#D4AF37');
@@ -568,11 +569,13 @@ export const generateReceiptPDF = async (req, res) => {
     if (services && services.length > 0) {
       services.forEach((svc) => {
         const yPos = doc.y;
-        const lineCost = Number(svc.cost) * (svc.quantity || 1);
+        const qty = Number(svc.quantity) || 1;
+        const lineCost = Number(svc.cost) || 0;
         calculatedSubtotal += lineCost;
-        const displayName = svc.quantity > 1 ? `${svc.quantity}x ${svc.name}` : svc.name;
+        const displayName = qty > 1 ? `${qty}x ${svc.name}` : svc.name;
         doc.text(displayName, 40, yPos, { width: 200 });
         doc.text(`PHP ${lineCost.toFixed(2)}`, 240, yPos, { width: 139, align: 'right' });
+        doc.moveDown(0.4);
       });
     }
 
@@ -581,11 +584,11 @@ export const generateReceiptPDF = async (req, res) => {
     doc.moveDown(1);
 
     // Totals section (Subtotal, Discount, Grand Total)
-    const finalSubtotal = subtotal !== undefined ? subtotal : calculatedSubtotal;
-    const appliedDiscount = discount || 0;
-    const finalTotal = totalAmount !== undefined ? totalAmount : Math.max(0, finalSubtotal - appliedDiscount);
+    const finalSubtotal = subtotal !== undefined ? Number(subtotal) || 0 : calculatedSubtotal;
+    const appliedDiscount = Math.min(finalSubtotal, Math.max(0, Number(discount) || 0));
+    const finalTotal = totalAmount !== undefined ? Math.max(0, Number(totalAmount) || 0) : Math.max(0, finalSubtotal - appliedDiscount);
 
-    doc.fontSize(9).font('Helvetica').text(`Subtotal: PHP ${finalSubtotal.toFixed(2)}`, { align: 'right' });
+    doc.fillColor('#475569').fontSize(9).font('Helvetica').text(`Subtotal: PHP ${finalSubtotal.toFixed(2)}`, { align: 'right' });
     if (appliedDiscount > 0) {
       doc.fillColor('#059669').text(`Discount Applied: -PHP ${appliedDiscount.toFixed(2)}`, { align: 'right' });
     }

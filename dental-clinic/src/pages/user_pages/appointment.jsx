@@ -3,6 +3,14 @@ import ConsoleSidebar from '../sidebar';
 import axios from 'axios';
 import { toast, Toaster } from 'react-hot-toast'; 
 
+const getLocalTodayString = () => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
 const Appointment = ({ user, setUser }) => {
   // --- Form Local States ---
   const [service, setService] = useState('');
@@ -28,7 +36,7 @@ const Appointment = ({ user, setUser }) => {
   const [currentPage, setCurrentPage] = useState(1);
   const logsPerPage = 20;
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = getLocalTodayString();
 
   // 1. 🧠 FETCH DATA ON PAGE LOAD
   useEffect(() => {
@@ -74,6 +82,21 @@ const Appointment = ({ user, setUser }) => {
   // 2. 🧠 SUBMIT NEW APPOINTMENT
   const submitAppointmentForm = async (e) => {
     e.preventDefault(); 
+
+    const currentToday = getLocalTodayString();
+    if (!selectedDate || selectedDate < currentToday) {
+      toast.error("Past dates cannot be booked. Please select today or a future date.");
+      setSelectedDate('');
+      setSelectedTimeSlot('');
+      return;
+    }
+
+    if (blockedDates.includes(selectedDate)) {
+      toast.error("The doctor is not available on this date. Please choose another date.");
+      setSelectedDate('');
+      setSelectedTimeSlot('');
+      return;
+    }
 
     if (!selectedTimeSlot) {
       toast.error("Please select an available 30-minute time slot.");
@@ -150,7 +173,7 @@ const Appointment = ({ user, setUser }) => {
 
   // Helper to check if a specific time slot has already passed today
   const isTimeSlotPassed = (slotTimeStr) => {
-    if (selectedDate !== today) return false;
+    if (selectedDate !== getLocalTodayString()) return false;
 
     const [time, modifier] = slotTimeStr.split(' ');
     let [hours, minutes] = time.split(':');
@@ -315,8 +338,12 @@ const Appointment = ({ user, setUser }) => {
                     value={selectedDate}
                     onChange={(e) => {
                       const selected = e.target.value;
-                      // 📅 NEW: Check if the selected date is in the blocked dates array
-                      if (blockedDates.includes(selected)) {
+                      const currentToday = getLocalTodayString();
+                      if (selected && selected < currentToday) {
+                        toast.error("Past dates cannot be booked. Please select today or a future date.");
+                        setSelectedDate('');
+                        setSelectedTimeSlot('');
+                      } else if (blockedDates.includes(selected)) {
                         toast.error("The doctor is not available on this date. Please choose another date.");
                         setSelectedDate('');
                         setSelectedTimeSlot('');
