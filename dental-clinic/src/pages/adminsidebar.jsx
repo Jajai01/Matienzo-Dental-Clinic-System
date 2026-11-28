@@ -32,39 +32,40 @@ const AdminSidebar = ({ admin, setAdmin }) => {
           setUnpaidCount(unpaidBilling.length);
         }
 
-        // 2. Fetch chats to count unique patients with unread messages
+        // 2. Fetch chat threads and count unique patients with unread messages
         const chatRes = await axios.get(`${import.meta.env.VITE_API_URL}/api/chats`);
         const rawList =
-          chatRes.data?.messages ||
           chatRes.data?.chats ||
           chatRes.data?.conversations ||
+          chatRes.data?.messages ||
           (Array.isArray(chatRes.data) ? chatRes.data : []);
 
         if (Array.isArray(rawList)) {
-          const unreadPatientItems = rawList.filter(item => {
-            const isFromPatient =
-              item.senderModel === 'User' ||
-              item.senderType === 'patient' ||
-              item.sender === 'patient' ||
-              Boolean(item.patientId) ||
-              item.isAdmin === false;
+          const unreadPatientKeys = new Set();
 
-            const isAlreadyRead =
-              item.read === true ||
-              item.isRead === true ||
-              item.seen === true ||
-              item.unread === false ||
-              String(item.status || '').trim().toLowerCase() === 'read';
-
-            return isFromPatient && !isAlreadyRead;
+          rawList.forEach(entry => {
+            if (Array.isArray(entry.messages)) {
+              const hasUnreadPatientMsg = entry.messages.some(
+                msg => msg.sender === 'patient' && msg.read !== true
+              );
+              if (hasUnreadPatientMsg) {
+                const key = entry.patientId || entry._id;
+                if (key) unreadPatientKeys.add(String(key));
+              }
+            } else {
+              const isFromPatient =
+                entry.sender === 'patient' ||
+                entry.senderType === 'patient' ||
+                entry.senderModel === 'User' ||
+                entry.isAdmin === false;
+              if (isFromPatient && entry.read !== true) {
+                const key = entry.patientId || entry.userId || entry.sender || entry._id;
+                if (key) unreadPatientKeys.add(String(key));
+              }
+            }
           });
 
-          const uniqueUnreadPatients = new Set(
-            unreadPatientItems
-              .map(item => item.patientId || item.userId || item.email || item.sender)
-              .filter(Boolean)
-          );
-          setMessageBadgeCount(uniqueUnreadPatients.size);
+          setMessageBadgeCount(unreadPatientKeys.size);
         }
       } catch (error) {
         console.error("Failed to fetch sidebar badge data", error);
