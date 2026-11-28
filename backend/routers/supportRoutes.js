@@ -1,16 +1,6 @@
+
+
 import express from 'express';
-
-const router = express.Router();
-
-router.get('/messages', (req, res) => {
-  return res.status(200).json({
-    success: true,
-    messages: [],
-    unreadCount: 0
-  });
-});
-
-export default router;import express from 'express';
 import { getChats } from '../controllers/chatController.js';
 
 const router = express.Router();
