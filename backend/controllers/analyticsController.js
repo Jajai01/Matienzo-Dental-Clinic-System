@@ -3,21 +3,27 @@ import Appointment from '../models/appointments.js';
 import Expense from '../models/Expense.js';
 import User from '../models/user.js';
 
-// Computes the effective post-discount amount for each Appointment document
+// Computes the effective post-discount amount for each Appointment document using
+// finalAmountPaid first, then discountApplied / discount fields against billingAmount.
 const effectiveAmountExpression = {
   $let: {
     vars: {
       base: { $ifNull: ['$billingAmount', 0] },
       explicitTotal: {
         $ifNull: [
-          '$finalAmount',
+          '$finalAmountPaid',
           {
             $ifNull: [
-              '$grandTotal',
+              '$finalAmount',
               {
                 $ifNull: [
-                  '$netAmount',
-                  { $ifNull: ['$discountedAmount', '$totalAmount'] }
+                  '$grandTotal',
+                  {
+                    $ifNull: [
+                      '$netAmount',
+                      { $ifNull: ['$discountedAmount', '$totalAmount'] }
+                    ]
+                  }
                 ]
               }
             ]
@@ -26,8 +32,13 @@ const effectiveAmountExpression = {
       },
       rawDiscount: {
         $ifNull: [
-          '$discountAmount',
-          { $ifNull: ['$discountValue', { $ifNull: ['$discount', 0] }] }
+          '$discountApplied',
+          {
+            $ifNull: [
+              '$discountAmount',
+              { $ifNull: ['$discountValue', { $ifNull: ['$discount', 0] }] }
+            ]
+          }
         ]
       },
       pctField: {
@@ -37,8 +48,8 @@ const effectiveAmountExpression = {
     },
     in: {
       $cond: [
-        { $gt: ['$$explicitTotal', 0] },
-        '$$explicitTotal',
+        { $ne: ['$$explicitTotal', null] },
+        { $max: [0, '$$explicitTotal'] },
         {
           $max: [
             0,

@@ -61,6 +61,77 @@ const normalizePhotosForResponse = (req, photos = []) => {
   });
 };
 
+const calculateAgeFromBirthdate = (userObj, recordObj) => {
+  const rawBirthdate =
+    userObj?.birthdate ||
+    userObj?.dateOfBirth ||
+    userObj?.birthday ||
+    recordObj?.birthdate ||
+    '';
+
+  if (rawBirthdate) {
+    const trimmed = String(rawBirthdate).trim();
+
+    const manilaParts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Manila',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(new Date());
+
+    const currentYear = Number(manilaParts.find((p) => p.type === 'year')?.value);
+    const currentMonth = Number(manilaParts.find((p) => p.type === 'month')?.value);
+    const currentDay = Number(manilaParts.find((p) => p.type === 'day')?.value);
+
+    let birthYear;
+    let birthMonth;
+    let birthDay;
+
+    const isoMatch = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (isoMatch) {
+      birthYear = Number(isoMatch[1]);
+      birthMonth = Number(isoMatch[2]);
+      birthDay = Number(isoMatch[3]);
+    } else {
+      const parsed = new Date(trimmed);
+      if (!Number.isNaN(parsed.getTime())) {
+        const bParts = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Manila',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit'
+        }).formatToParts(parsed);
+
+        birthYear = Number(bParts.find((p) => p.type === 'year')?.value);
+        birthMonth = Number(bParts.find((p) => p.type === 'month')?.value);
+        birthDay = Number(bParts.find((p) => p.type === 'day')?.value);
+      }
+    }
+
+    if (
+      birthYear &&
+      birthMonth &&
+      birthDay &&
+      currentYear &&
+      currentMonth &&
+      currentDay
+    ) {
+      let age = currentYear - birthYear;
+      if (
+        currentMonth < birthMonth ||
+        (currentMonth === birthMonth && currentDay < birthDay)
+      ) {
+        age -= 1;
+      }
+      if (age >= 0) {
+        return String(age);
+      }
+    }
+  }
+
+  return 'N/A';
+};
+
 // ==========================================
 // BREVO HTTPS EMAIL HELPER (Bypasses Render SMTP Block)
 // ==========================================
@@ -379,7 +450,7 @@ export const addPrescription = async (req, res) => {
       ? `${patientUser.firstName} ${patientUser.lastName}`
       : record?.patientName || 'Valued Patient';
     const patientEmail = patientUser?.email || null;
-    const patientAge = patientUser?.age || 'N/A';
+    const patientAge = calculateAgeFromBirthdate(patientUser, record);
     const patientGender = patientUser?.gender || patientUser?.sex || 'N/A';
     const patientAddress = patientUser?.address || 'Philippines';
 
@@ -411,7 +482,7 @@ export const addPrescription = async (req, res) => {
       doc.font('Helvetica-Bold').fontSize(9.5).text(`Name: ${patientName}`, 28, currentY);
       doc.text(`Age: ${patientAge} | Gender: ${patientGender}`, 225, currentY);
       doc.text(`Address: ${patientAddress}`, 28, currentY + 16, { width: 190, ellipsis: true });
-      doc.text(`Date: ${new Date(issueDate).toLocaleDateString()}`, 225, currentY + 16);
+      doc.text(`Date: ${new Date(issueDate).toLocaleDateString('en-US', { timeZone: 'Asia/Manila' })}`, 225, currentY + 16);
       doc.y = currentY + 46;
       doc.moveDown(0.4);
 
