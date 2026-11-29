@@ -16,7 +16,7 @@ const HelpSupport = ({ user, setUser }) => {
   const [clinicSettings, setClinicSettings] = useState({
     businessName: 'Matienzo Dental Clinic',
     dentistName: 'Dra. Anne Dumas-Matienzo',
-    prcNumber: '0000000',
+    prcNumber: '0043010',
     contactNumber: '0927 926 2535',
     address: 'Matienzo Compound, Sitio 1 Brgy San Juan, Santa Cruz, Laguna',
     email: 'matienzo.dentalclinic@gmail.com',

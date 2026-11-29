@@ -10,9 +10,9 @@ const findUserQuery = (id) => {
 };
 
 /**
- * @desc    Get user profile data
- * @route   GET /api/profile/:id
- * @access  Protected (Patient)
+- @desc    Get user profile data
+- @route   GET /api/profile/:id
+- @access  Protected (Patient)
  */
 export const getUserProfile = async (req, res) => {
   try {
@@ -30,9 +30,9 @@ export const getUserProfile = async (req, res) => {
 };
 
 /**
- * @desc    Update user profile & dependents
- * @route   PUT /api/profile/:id
- * @access  Protected (Patient)
+- @desc    Update user profile & dependents
+- @route   PUT /api/profile/:id
+- @access  Protected (Patient)
  */
 export const updateUserProfile = async (req, res) => {
   try {
@@ -86,8 +86,8 @@ export const updateUserProfile = async (req, res) => {
 };
 
 /**
- * @desc    Get user preferences
- * @route   GET /api/profile/:id/preferences
+- @desc    Get user preferences
+- @route   GET /api/profile/:id/preferences
  */
 export const getPreferences = async (req, res) => {
   try {
@@ -110,8 +110,8 @@ export const getPreferences = async (req, res) => {
 };
 
 /**
- * @desc    Update user preferences
- * @route   PUT /api/profile/:id/preferences
+- @desc    Update user preferences
+- @route   PUT /api/profile/:id/preferences
  */
 export const updatePreferences = async (req, res) => {
   try {
@@ -148,8 +148,8 @@ export const updatePreferences = async (req, res) => {
 };
 
 /**
- * @desc    Change Password Securely
- * @route   PUT /api/profile/:id/change-password
+- @desc    Change Password Securely
+- @route   PUT /api/profile/:id/change-password
  */
 export const changePassword = async (req, res) => {
   try {
@@ -175,15 +175,35 @@ export const changePassword = async (req, res) => {
 };
 
 /**
- * @desc    Export patient data to PDF package
- * @route   GET /api/profile/:patientId/export
+- @desc    Export patient data to PDF package
+- @route   GET /api/profile/:patientId/export
  */
 export const getPatientExportData = async (req, res) => {
   try {
-    const { patientId } = req.params;
+    const rawId = req.params.patientId;
+    const queryPatientId = req.query.patientId;
 
-    const appointments = await Appointment.find({ patientId }).sort({ createdAt: -1 });
-    let medicalRecord = await MedicalRecord.findOne({ patientId });
+    const matchedUser = await User.findOne(findUserQuery(rawId)).lean();
+
+    const candidateIds = Array.from(
+      new Set([
+        rawId,
+        queryPatientId,
+        matchedUser?._id ? String(matchedUser._id) : null,
+        matchedUser?.patientId || null
+      ].filter(Boolean))
+    );
+
+    const isMongoHex = (val) => typeof val === 'string' && /^[0-9a-fA-F]{24}$/.test(val);
+    const recordConditions = [{ patientId: { $in: candidateIds } }];
+    candidateIds.forEach((id) => {
+      if (isMongoHex(id)) {
+        recordConditions.push({ _id: id }, { userId: id });
+      }
+    });
+
+    const appointments = await Appointment.find({ $or: recordConditions }).sort({ createdAt: -1 }).lean();
+    let medicalRecord = await MedicalRecord.findOne({ $or: recordConditions }).lean();
 
     if (!medicalRecord) {
       medicalRecord = { history: [], prescriptions: [] };

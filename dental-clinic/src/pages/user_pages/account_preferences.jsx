@@ -128,13 +128,29 @@ const AccountPreference = ({ user, setUser }) => {
   };
 
   // FULL DATABASE PDF DATA EXPORT HANDLER
+  // FULL DATABASE PDF DATA EXPORT HANDLER
   const handleDataExport = async () => {
+    if (!userId) {
+      toast.error("User session missing. Please log in again.");
+      return;
+    }
+
     const loadingToastId = toast.loading("Compiling your medical records...");
     setIsExporting(true);
 
     try {
-      const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/profile/${userId}/export`);
-      const { appointments, medicalRecord } = response.data;
+      const params = user?.patientId ? { patientId: user.patientId } : {};
+      const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/profile/${userId}/export`, { params });
+      const data = response.data || {};
+      const appointments = Array.isArray(data.appointments) ? data.appointments : [];
+      const medicalRecord =
+        data.medicalRecord ||
+        data.record ||
+        (Array.isArray(data.medicalRecords) ? data.medicalRecords[0] : null) ||
+        { history: [], prescriptions: [] };
+
+      const historyList = Array.isArray(medicalRecord.history) ? medicalRecord.history : [];
+      const prescriptionsList = Array.isArray(medicalRecord.prescriptions) ? medicalRecord.prescriptions : [];
 
       const doc = new jsPDF();
       let yPos = 20;
@@ -147,30 +163,30 @@ const AccountPreference = ({ user, setUser }) => {
       };
 
       // --- HEADER ---
-      doc.setFillColor(212, 175, 55); 
+      doc.setFillColor(212, 175, 55);
       doc.rect(0, 0, doc.internal.pageSize.width, 8, 'F');
-      
+
       doc.setFontSize(22);
-      doc.setTextColor(15, 23, 42); 
+      doc.setTextColor(15, 23, 42);
       doc.setFont("helvetica", "bold");
       yPos += 10;
       doc.text("Matienzo Dental Clinic", 20, yPos);
-      
+
       doc.setFontSize(12);
-      doc.setTextColor(100, 116, 139); 
+      doc.setTextColor(100, 116, 139);
       doc.setFont("helvetica", "normal");
       yPos += 6;
       doc.text("Comprehensive Patient Data Archive", 20, yPos);
       yPos += 6;
-      doc.text(`Generated on: ${new Date().toLocaleDateString()}`, 20, yPos);
-      
+      doc.text(`Generated on: ${new Date().toLocaleDateString('en-US', { timeZone: 'Asia/Manila' })}`, 20, yPos);
+
       // --- PATIENT INFO ---
       yPos += 15;
       doc.setFontSize(14);
       doc.setTextColor(15, 23, 42);
       doc.setFont("helvetica", "bold");
       doc.text("Patient Information", 20, yPos);
-      
+
       yPos += 8;
       doc.setFontSize(11);
       doc.setFont("helvetica", "normal");
@@ -183,24 +199,24 @@ const AccountPreference = ({ user, setUser }) => {
       doc.setFontSize(14);
       doc.setFont("helvetica", "bold");
       doc.text("Clinical History & Diagnoses", 20, yPos);
-      
+
       doc.setFontSize(10);
       doc.setFont("helvetica", "normal");
       yPos += 10;
 
-      if (medicalRecord && medicalRecord.history.length > 0) {
-        medicalRecord.history.forEach((record) => {
+      if (historyList.length > 0) {
+        historyList.forEach((record) => {
           checkPageBreak(25);
           doc.setTextColor(15, 23, 42);
           doc.setFont("helvetica", "bold");
-          doc.text(`${record.date} — Attending: ${record.dentist}`, 20, yPos);
+          doc.text(`${record.date || 'N/A'} — Attending: ${record.dentist || 'N/A'}`, 20, yPos);
           yPos += 5;
           doc.setFont("helvetica", "normal");
           doc.setTextColor(71, 85, 105);
-          doc.text(`Diagnosis: ${record.diagnosis}`, 25, yPos);
+          doc.text(`Diagnosis: ${record.diagnosis || 'N/A'}`, 25, yPos);
           yPos += 5;
-          doc.text(`Treatment: ${record.treatment}`, 25, yPos);
-          yPos += 10; 
+          doc.text(`Treatment: ${record.treatment || 'N/A'}`, 25, yPos);
+          yPos += 10;
         });
       } else {
         doc.text("No medical history logs found in the system.", 20, yPos);
@@ -214,20 +230,20 @@ const AccountPreference = ({ user, setUser }) => {
       doc.setTextColor(15, 23, 42);
       doc.setFont("helvetica", "bold");
       doc.text("Prescription Ledger", 20, yPos);
-      
+
       doc.setFontSize(10);
       doc.setFont("helvetica", "normal");
       yPos += 10;
 
-      if (medicalRecord && medicalRecord.prescriptions.length > 0) {
-        medicalRecord.prescriptions.forEach((rx) => {
+      if (prescriptionsList.length > 0) {
+        prescriptionsList.forEach((rx) => {
           checkPageBreak(20);
           doc.setFont("helvetica", "bold");
-          doc.text(`• ${rx.medicine} (${rx.status})`, 20, yPos);
+          doc.text(`• ${rx.medicine || 'N/A'} (${rx.status || 'Active'})`, 20, yPos);
           doc.setFont("helvetica", "normal");
-          doc.text(`Date: ${rx.date}`, 140, yPos);
+          doc.text(`Date: ${rx.date || 'N/A'}`, 140, yPos);
           yPos += 5;
-          doc.text(`Dosage: ${rx.dosage}`, 25, yPos);
+          doc.text(`Dosage: ${rx.dosage || 'N/A'}`, 25, yPos);
           yPos += 8;
         });
       } else {
@@ -242,29 +258,29 @@ const AccountPreference = ({ user, setUser }) => {
       doc.setTextColor(15, 23, 42);
       doc.setFont("helvetica", "bold");
       doc.text("Appointment & Transaction Logs", 20, yPos);
-      
+
       doc.setFontSize(10);
       doc.setFont("helvetica", "normal");
       yPos += 10;
 
-      if (appointments && appointments.length > 0) {
+      if (appointments.length > 0) {
         appointments.forEach((apt) => {
           checkPageBreak(25);
           doc.setFont("helvetica", "bold");
           doc.text(`${apt.referenceCode || ''} — ${apt.service || ''}`, 20, yPos);
-          
+
           if (apt.status === "Completed") doc.setTextColor(16, 185, 129);
           else if (apt.status === "Cancelled") doc.setTextColor(239, 68, 68);
           else doc.setTextColor(59, 130, 246);
-          
-          doc.text(`[${apt.status}]`, 160, yPos);
-          
+
+          doc.text(`[${apt.status || 'Pending'}]`, 160, yPos);
+
           doc.setTextColor(71, 85, 105);
           doc.setFont("helvetica", "normal");
           yPos += 5;
-          doc.text(`Schedule: ${apt.selectedDate} at ${apt.selectedTimeSlot}`, 25, yPos);
+          doc.text(`Schedule: ${apt.selectedDate || 'N/A'} at ${apt.selectedTimeSlot || 'N/A'}`, 25, yPos);
           yPos += 5;
-          doc.text(`Payment: ${apt.paymentStatus} (${apt.paymentMethod}) ${apt.billingAmount ? `- PHP ${apt.billingAmount}` : ''}`, 25, yPos);
+          doc.text(`Payment: ${apt.paymentStatus || 'N/A'} (${apt.paymentMethod || 'N/A'}) ${apt.billingAmount ? `- PHP ${apt.billingAmount}` : ''}`, 25, yPos);
           yPos += 10;
         });
       } else {
@@ -273,7 +289,6 @@ const AccountPreference = ({ user, setUser }) => {
 
       doc.save(`Matienzo_Medical_Record_${user?.firstName || 'Patient'}.pdf`);
       toast.success("Medical Data Archive downloaded securely!", { id: loadingToastId });
-
     } catch (error) {
       console.error("PDF Export failed:", error);
       toast.error("Failed to generate PDF. Make sure your server is running.", { id: loadingToastId });

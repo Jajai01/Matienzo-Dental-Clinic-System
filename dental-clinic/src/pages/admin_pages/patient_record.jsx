@@ -38,10 +38,36 @@ const AdminRecords = ({ admin, setAdmin }) => {
     if (typeof dateString === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateString.trim())) {
       const [year, month, day] = dateString.split('-').map(Number);
       const localDate = new Date(year, month - 1, day);
-      return localDate.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+      return localDate.toLocaleDateString(undefined, { timeZone: 'Asia/Manila', year: 'numeric', month: 'short', day: 'numeric' });
     }
 
-    return dateObj.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    return dateObj.toLocaleDateString(undefined, { timeZone: 'Asia/Manila', year: 'numeric', month: 'short', day: 'numeric' });
+  };
+
+  // 🔑 Prescription expiration helpers
+  const getPrescriptionExpiryDisplay = (script) => {
+    if (script?.expiryDate) {
+      return formatDate(script.expiryDate);
+    }
+    const issuedMs = new Date(script?.date).getTime();
+    if (!isNaN(issuedMs)) {
+      return formatDate(new Date(issuedMs + 30 * 24 * 60 * 60 * 1000));
+    }
+    return 'N/A';
+  };
+
+  const isPrescriptionExpired = (script) => {
+    if (script?.status === 'Archived' || script?.status === 'Expired') return true;
+    const nowMs = Date.now();
+    if (script?.expiryDate) {
+      const expMs = new Date(script.expiryDate).getTime();
+      if (!isNaN(expMs)) return nowMs > expMs;
+    }
+    const issuedMs = new Date(script?.date).getTime();
+    if (!isNaN(issuedMs)) {
+      return (nowMs - issuedMs) > 30 * 24 * 60 * 60 * 1000;
+    }
+    return false;
   };
 
   // 🔑 Helper to safely resolve R2 public URLs and relative/localhost paths
@@ -487,20 +513,28 @@ const AdminRecords = ({ admin, setAdmin }) => {
                   <div className="p-6 bg-slate-50/50">
                     {selectedPatient.prescriptions && selectedPatient.prescriptions.length > 0 ? (
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {selectedPatient.prescriptions.map((script, idx) => (
-                          <div key={idx} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:border-amber-300 transition-colors">
-                            <div className="flex justify-between items-start mb-2">
-                              <span className="text-sm font-bold text-slate-900">{script.medicine}</span>
-                              <span className="text-[10px] text-slate-500 font-semibold">{formatDate(script.date)}</span>
+                        {selectedPatient.prescriptions.map((script, idx) => {
+                          const expired = isPrescriptionExpired(script);
+                          const statusLabel = expired ? 'Expired' : (script.status || 'Active');
+
+                          return (
+                            <div key={idx} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:border-amber-300 transition-colors">
+                              <div className="flex justify-between items-start mb-2">
+                                <span className="text-sm font-bold text-slate-900">{script.medicine}</span>
+                                <span className="text-[10px] text-slate-500 font-semibold">Issued: {formatDate(script.date)}</span>
+                              </div>
+                              <p className="text-xs text-slate-600 font-medium mb-1">Dosage: {script.dosage}</p>
+                              <p className={`text-[11px] font-semibold mb-2 ${expired ? 'text-red-600' : 'text-amber-700'}`}>
+                                Expiration: {getPrescriptionExpiryDisplay(script)}
+                              </p>
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider ${
+                                !expired && statusLabel === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-50 text-red-600'
+                              }`}>
+                                {statusLabel}
+                              </span>
                             </div>
-                            <p className="text-xs text-slate-600 font-medium mb-2">Dosage: {script.dosage}</p>
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider ${
-                              script.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'
-                            }`}>
-                              {script.status || 'Archived'}
-                            </span>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     ) : (
                       <div className="text-center py-6 text-xs text-slate-400 italic font-medium border-2 border-dashed border-slate-200 rounded-2xl bg-white">
