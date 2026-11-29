@@ -128,7 +128,7 @@ const HomePage = () => {
               Book your appointment <br /> in minutes
             </h1>
             <p className="max-w-md text-xs lg:text-sm font-medium text-slate-800 leading-relaxed">
-              Since February 2, 2002, we've been bringing bright, healthy smiles to our community. Trust your family's dental health to experienced hands.
+              Since November 6, 2019, we've been bringing bright, healthy smiles to our community. Trust your family's dental health to experienced hands.
             </p>
             <div className="pt-2">
               <Link to="/register" className="bg-[#1A1510] text-[#D4AF37] hover:bg-[#2A231B] px-8 py-3 rounded-full text-sm font-bold tracking-wide transition-colors inline-block text-center">

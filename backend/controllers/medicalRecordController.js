@@ -380,7 +380,7 @@ export const addPrescription = async (req, res) => {
       : record?.patientName || 'Valued Patient';
     const patientEmail = patientUser?.email || null;
     const patientAge = patientUser?.age || 'N/A';
-    const patientSex = patientUser?.sex || patientUser?.gender || 'N/A';
+    const patientGender = patientUser?.gender || patientUser?.sex || 'N/A';
     const patientAddress = patientUser?.address || 'Philippines';
 
     const pdfFileName = `prescription-${prescriptionId}.pdf`;
@@ -402,17 +402,17 @@ export const addPrescription = async (req, res) => {
       doc.font('Helvetica-Bold').fontSize(15).text('ANNE DUMAS MATIENZO, DMD', { align: 'center' });
       doc.font('Helvetica').fontSize(8.5).text('Matienzo Dental Clinic', { align: 'center' });
       doc.text('Sitio 1 Brgy San Juan Sta Cruz Laguna', { align: 'center' });
-      doc.text('Monday - Sunday 8am to 5pm | Contact No.: 09279262535', { align: 'center' });
+      doc.text('Monday - Sunday 8am to 4am | Contact No.: 09279262535', { align: 'center' });
       doc.moveDown(0.6);
 
       // --- PATIENT INFO BOX ---
-      doc.lineWidth(0.8).rect(24, doc.y, 375, 34).stroke();
+      doc.lineWidth(0.8).rect(24, doc.y, 375, 42).stroke();
       const currentY = doc.y + 5;
       doc.font('Helvetica-Bold').fontSize(9.5).text(`Name: ${patientName}`, 28, currentY);
-      doc.text(`Age/Sex: ${patientAge} / ${patientSex}`, 260, currentY);
-      doc.text(`Address: ${patientAddress}`, 28, currentY + 16, { width: 220, ellipsis: true });
-      doc.text(`Date: ${new Date(issueDate).toLocaleDateString()}`, 260, currentY + 16);
-      doc.y = currentY + 38;
+      doc.text(`Age: ${patientAge} | Gender: ${patientGender}`, 225, currentY);
+      doc.text(`Address: ${patientAddress}`, 28, currentY + 16, { width: 190, ellipsis: true });
+      doc.text(`Date: ${new Date(issueDate).toLocaleDateString()}`, 225, currentY + 16);
+      doc.y = currentY + 46;
       doc.moveDown(0.4);
 
       // --- RX SYMBOL ---

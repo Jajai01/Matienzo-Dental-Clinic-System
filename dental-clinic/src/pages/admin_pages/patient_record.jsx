@@ -22,14 +22,14 @@ const AdminRecords = ({ admin, setAdmin }) => {
   const [isSavingNote, setIsSavingNote] = useState(false);
   const [savedHistoryId, setSavedHistoryId] = useState(null);
 
-  // 🔑 3 Category Accordion States for the Master File Modal
+  // 3 Category Accordion States for the Master File Modal
   const [openSections, setOpenSections] = useState({
     history: true,
     prescriptions: false,
     photos: false
   });
 
-  // 🔑 Helper to prevent timezone off-by-one date shifts
+  // Helper to prevent timezone off-by-one date shifts
   const formatDate = (dateString) => {
     if (!dateString) return '';
     const dateObj = new Date(dateString);
@@ -44,10 +44,11 @@ const AdminRecords = ({ admin, setAdmin }) => {
     return dateObj.toLocaleDateString(undefined, { timeZone: 'Asia/Manila', year: 'numeric', month: 'short', day: 'numeric' });
   };
 
-  // 🔑 Prescription expiration helpers
+  // Prescription expiration helpers
   const getPrescriptionExpiryDisplay = (script) => {
-    if (script?.expiryDate) {
-      return formatDate(script.expiryDate);
+    const rawExpiry = script?.expiryDate || script?.expirationDate || script?.expiresAt;
+    if (rawExpiry) {
+      return formatDate(rawExpiry);
     }
     const issuedMs = new Date(script?.date).getTime();
     if (!isNaN(issuedMs)) {
@@ -59,8 +60,9 @@ const AdminRecords = ({ admin, setAdmin }) => {
   const isPrescriptionExpired = (script) => {
     if (script?.status === 'Archived' || script?.status === 'Expired') return true;
     const nowMs = Date.now();
-    if (script?.expiryDate) {
-      const expMs = new Date(script.expiryDate).getTime();
+    const rawExpiry = script?.expiryDate || script?.expirationDate || script?.expiresAt;
+    if (rawExpiry) {
+      const expMs = new Date(rawExpiry).getTime();
       if (!isNaN(expMs)) return nowMs > expMs;
     }
     const issuedMs = new Date(script?.date).getTime();
@@ -70,7 +72,7 @@ const AdminRecords = ({ admin, setAdmin }) => {
     return false;
   };
 
-  // 🔑 Helper to safely resolve R2 public URLs and relative/localhost paths
+  // Helper to safely resolve R2 public URLs and relative/localhost paths
   const getImageUrl = (url) => {
     if (!url) return '';
     const trimmed = String(url).trim();
@@ -382,7 +384,7 @@ const AdminRecords = ({ admin, setAdmin }) => {
                 >
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-black text-slate-900 uppercase tracking-wider">
-                      📁 1. Completed Treatment History
+                      1. Completed Treatment History
                     </span>
                     <span className="text-xs font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full">
                       {selectedPatient.history?.length || 0}
@@ -498,7 +500,7 @@ const AdminRecords = ({ admin, setAdmin }) => {
                 >
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-black text-slate-900 uppercase tracking-wider">
-                      💊 2. Issued Prescriptions
+                      2. Issued Prescriptions
                     </span>
                     <span className="text-xs font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
                       {selectedPatient.prescriptions?.length || 0}
@@ -524,8 +526,8 @@ const AdminRecords = ({ admin, setAdmin }) => {
                                 <span className="text-[10px] text-slate-500 font-semibold">Issued: {formatDate(script.date)}</span>
                               </div>
                               <p className="text-xs text-slate-600 font-medium mb-1">Dosage: {script.dosage}</p>
-                              <p className={`text-[11px] font-semibold mb-2 ${expired ? 'text-red-600' : 'text-amber-700'}`}>
-                                Expiration: {getPrescriptionExpiryDisplay(script)}
+                              <p className={`text-xs font-bold mb-2 ${expired ? 'text-red-600' : 'text-amber-700'}`}>
+                                Expiration Date: {getPrescriptionExpiryDisplay(script)}
                               </p>
                               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider ${
                                 !expired && statusLabel === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-50 text-red-600'
@@ -556,7 +558,7 @@ const AdminRecords = ({ admin, setAdmin }) => {
                 >
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-black text-slate-900 uppercase tracking-wider">
-                      📸 3. Patient Uploaded Photos & Images
+                      3. Patient Uploaded Photos & Images
                     </span>
                     <span className="text-xs font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
                       {selectedPatient.photos?.length || 0}
